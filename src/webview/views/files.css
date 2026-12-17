@@ -154,3 +154,10 @@
 @media (prefers-reduced-motion: reduce) { .head-sort { transition: none; } }
 /* Narrow: the table needs the room; the panel shrinks, more so while nothing is selected. */
 @media (max-width: 1100px) { .files-view .tside { max-width: 38%; min-width: 220px; } .files-view .tside:has(.tempty) { max-width: 30%; } }
+/* More columns off-screen: fade the edge so it doesn't read as a clipped column. */
+.files-view .vtable { position: relative; }
+.files-view .vtable::before, .files-view .vtable::after { content: ''; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .15s; }
+.files-view .vtable::after { right: 0; background: linear-gradient(to left, var(--vscode-editor-background), transparent); }
+.files-view .vtable::before { left: 0; background: linear-gradient(to right, var(--vscode-editor-background), transparent); }
+.files-view .vtable.more-right::after, .files-view .vtable.more-left::before { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .files-view .vtable::before, .files-view .vtable::after { transition: none; } }

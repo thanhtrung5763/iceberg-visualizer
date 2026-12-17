@@ -14,6 +14,12 @@ export interface Column<T> {
   render(row: T): string | Node;
   /** Text for the hover title (defaults to the rendered text). */
   tip?(row: T): string;
+  /** Share of the free width this column takes (or gives up) so the columns fill the table. */
+  grow?: number;
+  /** Narrowest a growing column shrinks to (default 120). */
+  min?: number;
+  /** `grow` to restore when the user resets the width (when `grow` is 0 because of a saved width). */
+  resetGrow?: number;
 }
 export interface TableSource<T> { total: number; fetch(offset: number, limit: number): Promise<T[]> }
 export interface RowAction { icon: string; title: string; run(): void }
@@ -53,17 +59,21 @@ export class VirtualTable<T> {
   private frame = 0;
   private sort: { key: string; dir: 'asc' | 'desc' } | null = null;
   private defaults: number[];
+  /** Widths before fitting: the column's own or the one the user dragged to. */
+  private base: number[];
   selected = -1;
 
   constructor(private columns: Column<T>[], private hooks: TableHooks<T> = {}, defaults?: number[]) {
+    this.columns = columns.map((c) => ({ ...c }));
     this.defaults = defaults ?? columns.map((c) => c.width);
+    this.base = columns.map((c) => c.width);
     this.scroller.tabIndex = 0;
     this.scroller.setAttribute('role', 'grid');
     this.scroller.append(this.header, this.body);
     this.root.append(this.scroller, this.empty);
     this.empty.hidden = true;
-    this.scroller.addEventListener('scroll', () => this.schedule());
-    new ResizeObserver(() => this.schedule()).observe(this.scroller);
+    this.scroller.addEventListener('scroll', () => { this.schedule(); this.edges(); });
+    new ResizeObserver(() => { if (this.fit()) { this.renderHeader(); } this.schedule(); this.edges(); }).observe(this.scroller);
     this.scroller.addEventListener('keydown', (e) => this.onKey(e));
     this.body.addEventListener('mousedown', (e) => {
       if ((e.target as HTMLElement).closest('.vact')) return;
@@ -115,6 +125,55 @@ export class VirtualTable<T> {
   /** Re-renders the visible rows (e.g. after a scale used by a renderer changed). */
   refresh() { this.schedule(); }
 
+  /** Replaces the columns (e.g. to show or hide some); keeps sort and rows. */
+  setColumns(columns: Column<T>[], defaults?: number[]) {
+    this.columns = columns.map((c) => ({ ...c }));
+    this.defaults = defaults ?? columns.map((c) => c.width);
+    this.base = columns.map((c) => c.width);
+    this.fit();
+    this.renderHeader();
+    this.body.replaceChildren();
+    this.schedule();
+    this.edges();
+  }
+
+  /**
+   * Growing columns take the free width, or give it up down to their minimum, so the columns fill the
+   * visible width when they can. Returns whether any width changed.
+   */
+  private fit(): boolean {
+    const avail = this.scroller.clientWidth;
+    const grow = this.columns.map((c) => c.grow ?? 0);
+    const totalGrow = grow.reduce((a, b) => a + b, 0);
+    let changed = false;
+    const set = (i: number, w: number) => { w = Math.round(w); if (this.columns[i].width !== w) { this.columns[i].width = w; changed = true; } };
+    if (!avail || !totalGrow) { this.base.forEach((w, i) => set(i, w)); return changed; }
+    const fixed = this.base.reduce((a, w, i) => a + (grow[i] ? 0 : w), 0);
+    let free = avail - fixed;
+    // Share the room by grow weight, then give back what columns clamped at their minimum could not take.
+    const active = new Set(grow.map((g, i) => (g ? i : -1)).filter((i) => i >= 0));
+    const out = new Map<number, number>();
+    for (let pass = 0; pass < 4 && active.size; pass++) {
+      const weight = [...active].reduce((a, i) => a + grow[i], 0);
+      let clamped = false;
+      for (const i of [...active]) {
+        const w = (free * grow[i]) / weight;
+        const min = this.columns[i].min ?? 120;
+        if (w < min) { out.set(i, min); free -= min; active.delete(i); clamped = true; }
+      }
+      if (!clamped) { for (const i of active) out.set(i, (free * grow[i]) / weight); break; }
+    }
+    this.base.forEach((w, i) => set(i, grow[i] ? out.get(i) ?? w : w));
+    return changed;
+  }
+
+  /** Marks the edges with more columns to scroll to. */
+  private edges() {
+    const sc = this.scroller;
+    this.root.classList.toggle('more-right', sc.scrollLeft + sc.clientWidth < sc.scrollWidth - 1);
+    this.root.classList.toggle('more-left', sc.scrollLeft > 1);
+  }
+
   private renderHeader() {
     const width = this.columns.reduce((a, c) => a + c.width, 0);
     this.header.style.width = this.body.style.width = `${width}px`;
@@ -138,7 +197,10 @@ export class VirtualTable<T> {
         const move = (ev: MouseEvent) => { this.columns[i].width = Math.max(40, w0 + ev.clientX - x0); this.applyWidths(); };
         const up = () => {
           removeEventListener('mousemove', move); removeEventListener('mouseup', up);
-          this.renderHeader(); this.schedule(); this.hooks.onResize?.(c.key, this.columns[i].width);
+          this.base[i] = this.columns[i].width;
+          this.columns[i].grow = 0;
+          this.fit();
+          this.renderHeader(); this.schedule(); this.edges(); this.hooks.onResize?.(c.key, this.columns[i].width);
         };
         addEventListener('mousemove', move);
         addEventListener('mouseup', up);
@@ -146,13 +208,18 @@ export class VirtualTable<T> {
       grip.addEventListener('click', (e) => e.stopPropagation());
       grip.addEventListener('dblclick', (e) => {
         e.stopPropagation();
-        this.columns[i].width = this.defaults[i];
-        this.renderHeader(); this.schedule(); this.hooks.onResize?.(c.key, this.defaults[i]);
+        this.base[i] = this.defaults[i];
+        this.columns[i].grow = this.columns[i].resetGrow ?? this.columns[i].grow;
+        this.fit();
+        this.renderHeader(); this.schedule(); this.edges(); this.hooks.onResize?.(c.key, -1);
       });
       h.append(grip);
       return h;
     }));
   }
+
+  /** Called by the owner after the table is attached, so growing columns fit at once. */
+  layout() { if (this.fit()) this.renderHeader(); this.schedule(); this.edges(); }
 
   /** Cheap width update while dragging a column edge. */
   private applyWidths() {

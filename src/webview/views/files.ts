@@ -18,9 +18,13 @@ interface State {
   status?: Status; content?: FilesQuery['content']; text?: string; sort?: FilesQuery['sort'];
   partition?: string | null; sizeRange?: [number, number] | null; manifest?: string | null; snapshot?: string;
   detailWidth?: number; colWidths?: Record<string, number>;
+  /** Column keys not shown (defaults to DEFAULT_HIDDEN). */
+  hiddenCols?: string[];
 }
 
 const FIRST = 200;
+/** Columns off by default; the Columns menu turns them on. */
+const DEFAULT_HIDDEN = ['specId', 'format', 'manifest'];
 
 export const filesView: ViewDef = {
   id: 'files',
@@ -68,6 +72,23 @@ export const filesView: ViewDef = {
       status.set('live'); content.set('all');
       void reload();
     });
+    const colsBtn = toolButton('▥ Columns', 'Show or hide columns', () => {
+      const r = colsBtn.getBoundingClientRect();
+      const hidden = new Set(st().hiddenCols ?? DEFAULT_HIDDEN);
+      contextMenu(r.left, r.bottom + 2, [
+        ...defaults.filter((c) => c.key !== 'path').map((c) => ({
+          label: `${hidden.has(c.key) ? '\u2003 ' : '✓ '}${c.label}`,
+          action: () => {
+            if (hidden.has(c.key)) hidden.delete(c.key); else hidden.add(c.key);
+            save({ hiddenCols: [...hidden] });
+            const v = visibleColumns();
+            table.setColumns(v.cols, v.defaults);
+          },
+        })),
+        '-',
+        { label: 'Reset columns', action: () => { save({ hiddenCols: undefined, colWidths: undefined }); for (const k of Object.keys(widths)) delete widths[k]; const v = visibleColumns(); table.setColumns(v.cols, v.defaults); } },
+      ]);
+    });
     const copyBtn = toolButton('⎘ Copy paths', 'Copy the paths of every file that matches, one per line', () => void copyAll());
 
     const chips = el('div', 'files-chips');
@@ -79,11 +100,11 @@ export const filesView: ViewDef = {
     const hl = (text: string) => highlight(text, st().text ?? '');
     const widths = st().colWidths ?? {};
     const defaults: Column<FileRow>[] = [
-      { key: 'path', label: 'File', width: 290, sortable: true, cls: 'fc-name',
+      { key: 'path', label: 'File', width: 290, grow: 3, min: 200, sortable: true, cls: 'fc-name',
         render: (r) => h('span', 'fname', kindIcon(r.content === 'data' ? 'file' : 'delete-file', r.content === 'data' ? 'F' : '✕'), h('span', 'fname-t mono', ...hl(baseName(r.path)))), tip: (r) => r.path },
       { key: 'status', label: 'Status', width: 82, sortable: true, render: (r) => statusBadge(r, snapId() ?? undefined) },
       { key: 'content', label: 'Content', width: 118, sortable: true, render: (r) => contentBadge(r) },
-      { key: 'partition', label: 'Partition', width: 290, sortable: true, cls: 'fc-part', render: (r) => partitionChips(r.partition, st().text ?? ''), tip: (r) => r.partition || 'unpartitioned' },
+      { key: 'partition', label: 'Partition', width: 290, grow: 2, min: 150, sortable: true, cls: 'fc-part', render: (r) => partitionChips(r.partition, st().text ?? ''), tip: (r) => r.partition || 'unpartitioned' },
       { key: 'recordCount', label: 'Records', width: 86, num: true, sortable: true, render: (r) => fmtInt(r.recordCount), tip: (r) => r.content === 'data' ? `${r.recordCount.toLocaleString()} rows` : `${r.recordCount.toLocaleString()} deleted rows` },
       { key: 'fileSizeInBytes', label: 'Size', width: 112, num: true, sortable: true, cls: 'fc-size',
         render: (r) => sizeCell(shownBytes(r), maxBytes),
@@ -94,7 +115,17 @@ export const filesView: ViewDef = {
       { key: 'format', label: 'Format', width: 76, sortable: true, cls: 'fc-muted', render: (r) => r.format.toLowerCase() },
       { key: 'manifest', label: 'Manifest', width: 280, sortable: true, cls: 'fc-mono fc-muted', render: (r) => r.manifest },
     ];
-    const columns = defaults.map((c) => ({ ...c, width: widths[c.key] ?? c.width }));
+    /** Visible columns: a saved width fixes a growing column until it is reset (double-click its edge). */
+    const visibleColumns = () => {
+      const hidden = new Set(st().hiddenCols ?? DEFAULT_HIDDEN);
+      const cols = defaults.filter((c) => !hidden.has(c.key));
+      return {
+        cols: cols.map((c) => (widths[c.key] ? { ...c, width: widths[c.key], grow: 0, resetGrow: c.grow } : { ...c })),
+        defaults: cols.map((c) => c.width),
+      };
+    };
+    const vc = visibleColumns();
+    const columns = vc.cols;
     const fileMenu = (r: FileRow): (MenuItem | '-')[] => [
       { label: 'Copy file path', action: () => copy(r.path, 'Path copied') },
       { label: 'Copy file name', action: () => copy(baseName(r.path), 'Name copied') },
@@ -115,7 +146,13 @@ export const filesView: ViewDef = {
       },
       onError: (e) => cur.toast(e.message, true),
       onContext: (r, _i, x, y) => contextMenu(x, y, fileMenu(r)),
-      onResize: (key, w) => save({ colWidths: { ...(st().colWidths ?? {}), [key]: w } }),
+      onResize: (key, w) => {
+        const next = { ...(st().colWidths ?? {}) };
+        if (w < 0) delete next[key]; else next[key] = w;
+        save({ colWidths: next });
+        Object.assign(widths, next);
+        if (w < 0) delete widths[key];
+      },
       actions: (r) => [
         { icon: '⎘', title: 'Copy file path  (C)', run: () => copy(r.path, 'Path copied') },
         { icon: '{ }', title: 'Show the manifest decoded  (M)', run: () => cur.openRaw(r.manifest) },
@@ -139,7 +176,7 @@ export const filesView: ViewDef = {
     root.append(
       h('div', 'toolbar-row files-toolbar',
         h('div', 'files-snapbox', snapIcon, snapPick, snapCurrent),
-        status, content, h('div', 'files-searchbox', search.wrap, search.count), el('span', 'spacer'), copyBtn, clearBtn),
+        status, content, h('div', 'files-searchbox', search.wrap, search.count), el('span', 'spacer'), colsBtn, copyBtn, clearBtn),
       chips,
       stats,
       resizableSplit(h('div', 'files-main', table.root), detail, st().detailWidth ?? 420, (w) => save({ detailWidth: w })),
