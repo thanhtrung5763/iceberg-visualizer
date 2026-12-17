@@ -29,7 +29,15 @@ function acquire(folder: vscode.Uri): Entry {
     watcher.onDidCreate(changed);
     watcher.onDidDelete(changed);
     watcher.onDidChange((u) => { if (u.path.endsWith('version-hint.text')) changed(); });
-    e = { session, refs: 0, listeners, watcher };
+    // Watchers outside the workspace, and on some remote or virtual file systems, may never fire:
+    // also compare the folder listing every few seconds (one readDirectory call).
+    let last = '';
+    void session.listing().then((n) => { last = n.join('\n'); });
+    const poll = setInterval(async () => {
+      const names = (await session.src.list().catch(() => null))?.sort().join('\n');
+      if (names !== undefined && names !== last) { last = names; changed(); }
+    }, 3000);
+    e = { session, refs: 0, listeners, watcher: { dispose: () => { clearInterval(poll); clearTimeout(timer); watcher.dispose(); } } };
     sessions.set(key, e);
   }
   e.refs++;
@@ -42,7 +50,7 @@ function release(folder: vscode.Uri) {
   if (e && --e.refs === 0) { e.watcher.dispose(); sessions.delete(key); }
 }
 
-export interface AttachedView { folder: vscode.Uri; panel: vscode.WebviewPanel; handlers: Handlers; session: TableSession; send(e: HostEvent): void }
+export interface AttachedView { folder: vscode.Uri; panel: vscode.WebviewPanel; handlers: Handlers; session: TableSession; send(e: HostEvent): void; /** Recent events sent to the webview (for tests). */ events: HostEvent[] }
 
 /** Views by panel, for commands and integration tests. */
 export const views = new Set<AttachedView>();
@@ -56,7 +64,12 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
 
   const entry = acquire(folder);
   const post = (m: ToWebview) => webview.postMessage(m);
-  const listener = (event: HostEvent) => void post({ type: 'event', event });
+  const events: HostEvent[] = [];
+  const listener = (event: HostEvent) => {
+    events.push(event);
+    if (events.length > 50) events.shift();
+    void post({ type: 'event', event });
+  };
   entry.listeners.add(listener);
 
   const handlers = createHandlers(entry.session, {
@@ -74,7 +87,7 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
       await vscode.window.showTextDocument(d, { viewColumn: vscode.ViewColumn.Beside, preview: true });
     },
   });
-  const view: AttachedView = { folder, panel, handlers, session: entry.session, send: listener };
+  const view: AttachedView = { folder, panel, handlers, session: entry.session, send: listener, events };
   views.add(view);
   const track = () => { if (panel.active) activeView = view; };
   panel.onDidChangeViewState(track);

@@ -41,7 +41,8 @@ export function toWire<T>(v: T): T {
 
 export function createHandlers(s: TableSession, env: HostEnv): Handlers {
   return {
-    init: async () => ({ label: s.src.label, ...(await s.versions()), initialFile: env.initialFile }),
+    // Re-list on init so a reload sees new files even where no watcher events arrive.
+    init: async () => { s.invalidate(); return { label: s.src.label, ...(await s.versions()), initialFile: env.initialFile }; },
     metadata: ({ file }) => s.metadata(file),
     health: ({ file }) => s.health(file),
     openRaw: async ({ path }) => {

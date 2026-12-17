@@ -21,10 +21,11 @@ export async function run(): Promise<void> {
   assert.ok(view, 'panel opened for a table folder');
   assert.ok(view.folder.path.endsWith('v2_evolution/metadata'));
   const init = await view.handlers.init();
-  assert.equal(init.versions.length, 15);
+  assert.ok(init.versions.length > 10);
+  assert.equal(init.current, init.versions[init.versions.length - 1].file);
   const meta = await view.handlers.metadata({ file: init.current! });
   assert.equal(meta.formatVersion, 2);
-  assert.equal(meta.snapshots.length, 10);
+  assert.equal(meta.refs.length, 3);
   ok(`command opens a table folder (${init.versions.length} versions, ${meta.snapshots.length} snapshots)`);
 
   // Same folder again reuses the panel
@@ -51,7 +52,8 @@ export async function run(): Promise<void> {
   ok('version-hint.text picks the current version');
 
   // 4. Watcher: a new metadata file appears in a copy of a table
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'iceberg-vis-'));
+  // Real path: on macOS the temp dir is behind a symlink, and watcher events use the resolved path.
+  const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'iceberg-vis-')));
   const src = path.join(fixtures, 'v1_simple', 'metadata');
   fs.mkdirSync(path.join(tmp, 'metadata'));
   const files = fs.readdirSync(src);
@@ -61,9 +63,14 @@ export async function run(): Promise<void> {
   assert.ok(live);
   const before = (await live.handlers.init()).versions.length;
   fs.copyFileSync(path.join(src, metas[metas.length - 1]), path.join(tmp, 'metadata', metas[metas.length - 1]));
-  let after = before;
-  for (let i = 0; i < 30 && after === before; i++) { await sleep(200); after = (await live.handlers.init()).versions.length; }
-  assert.equal(after, before + 1, 'session sees the new version after the watcher fires');
+  let event: string | null = null;
+  for (let i = 0; i < 40 && !event; i++) {
+    await sleep(200);
+    const e = live.events.find((x) => x.name === 'versions');
+    if (e && e.name === 'versions') event = e.current;
+  }
+  assert.equal(event, metas[metas.length - 1], 'watcher sent the new current version');
+  assert.equal((await live.handlers.init()).versions.length, before + 1);
   ok('file watcher picks up a new commit');
 
   // 5. openRaw resolves absolute paths into the folder

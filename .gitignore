@@ -6,3 +6,4 @@ dist-test-vscode/
 .vscode-test-web/
 *.vsix
 .venv/
+.tmp/
