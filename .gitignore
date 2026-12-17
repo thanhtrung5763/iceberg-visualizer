@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-test/
+dist-test-vscode/
+.vscode-test/
+.vscode-test-web/
+*.vsix
+.venv/

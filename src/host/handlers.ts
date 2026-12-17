@@ -1,0 +1,74 @@
+// RPC handlers for one webview. Kept free of `vscode` imports so the browser preview harness
+// (test/preview) serves the exact same API.
+import type { TableSession } from '../core/session';
+import type { Methods } from '../shared/protocol';
+
+export type Handlers = { [K in keyof Methods]: (args: Methods[K][0]) => Promise<Methods[K][1]> | Methods[K][1] };
+
+export interface HostEnv {
+  /** File name the user opened, to start on that version. */
+  initialFile?: string;
+  /** Opens a file of the folder in an editor. */
+  openFile(name: string): Promise<void>;
+  /** Shows generated text (decoded Avro) in an editor tab. */
+  openText(content: string, language: string, title: string): Promise<void>;
+}
+
+/** Decoded Avro as readable JSON: bytes as hex, longs beyond 2^53 as strings. */
+export function avroToJson(meta: Record<string, string>, records: unknown[]): string {
+  const header: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(meta)) {
+    try { header[k] = /^[[{]/.test(v) ? JSON.parse(v) : v; } catch { header[k] = v; }
+  }
+  return JSON.stringify({ header, records }, (_k, v) => {
+    if (typeof v === 'bigint') return v.toString();
+    if (v instanceof Uint8Array) return `0x${Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+    return v;
+  }, 2);
+}
+
+/** JSON can't carry bigint (Avro longs beyond 2^53): stringify them before posting. */
+export function toWire<T>(v: T): T {
+  if (typeof v === 'bigint') return v.toString() as T;
+  if (Array.isArray(v)) return v.map(toWire) as T;
+  if (v && typeof v === 'object' && !(v instanceof Uint8Array)) {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) o[k] = toWire(x);
+    return o as T;
+  }
+  return v;
+}
+
+export function createHandlers(s: TableSession, env: HostEnv): Handlers {
+  return {
+    init: async () => ({ label: s.src.label, ...(await s.versions()), initialFile: env.initialFile }),
+    metadata: ({ file }) => s.metadata(file),
+    health: ({ file }) => s.health(file),
+    openRaw: async ({ path }) => {
+      const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
+      if (!name) return false;
+      if (name.endsWith('.avro')) {
+        const { header, records } = await s.readAvroFile(name);
+        await env.openText(avroToJson(header.meta, records), 'json', name);
+      } else await env.openFile(name);
+      return true;
+    },
+    manifestList: ({ file, snapshotId }) => s.manifestList(file, snapshotId),
+    manifestInfo: ({ file, local }) => s.manifestInfo(file, local),
+    manifestEntries: ({ file, snapshotId, local, offset, limit }) => s.manifestEntries(file, snapshotId, local, offset, limit),
+    fileDetail: ({ file, snapshotId, local, index }) => s.fileDetail(file, snapshotId, local, index),
+    files: (q) => s.files(q),
+    cancel: () => s.cancel(),
+    deepHealth: ({ file }) => s.deepHealth(file),
+    partitions: ({ file, snapshotId }) => s.partitions(file, snapshotId),
+    sizes: ({ file, snapshotId }) => s.sizes(file, snapshotId),
+    diff: ({ file, a, b }) => s.diff(file, a, b),
+    manifestStats: ({ file }) => s.manifestStats(file),
+  };
+}
+
+export async function dispatch(h: Handlers, method: string, args: unknown): Promise<unknown> {
+  const fn = (h as Record<string, (a: unknown) => unknown>)[method];
+  if (!fn) throw new Error(`unknown method ${method}`);
+  return toWire(await fn(args));
+}

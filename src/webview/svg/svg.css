@@ -1,0 +1,99 @@
+/* SVG charts and the snapshot graph (src/webview/svg). Colours come from VS Code theme variables. */
+.ivz-chart, .ivz-dag, .ivz-tooltip {
+  --ivz-fg: var(--vscode-charts-foreground, var(--vscode-foreground, #cccccc));
+  --ivz-muted: color-mix(in srgb, var(--ivz-fg) 62%, transparent);
+  --ivz-lines: var(--vscode-charts-lines, color-mix(in srgb, var(--ivz-fg) 30%, transparent));
+  --ivz-grid: color-mix(in srgb, var(--ivz-lines) 45%, transparent);
+  --ivz-bg: var(--vscode-editor-background, #1e1e1e);
+  --ivz-accent: var(--vscode-focusBorder, #007fd4);
+  --ivz-c0: var(--vscode-charts-blue, #3794ff);
+  --ivz-c1: var(--vscode-charts-orange, #d18616);
+  --ivz-c2: var(--vscode-charts-green, #89d185);
+  --ivz-c3: var(--vscode-charts-purple, #b180d7);
+  --ivz-c4: var(--vscode-charts-red, #f14c4c);
+  --ivz-c5: var(--vscode-charts-yellow, #cca700);
+  --ivz-heat: var(--vscode-charts-blue, #3794ff);
+  --ivz-compare: var(--vscode-charts-orange, #d18616);
+}
+
+/* ---- chart frame ---- */
+.ivz-chart { position: relative; display: flex; flex-direction: column; height: 240px; min-height: 120px; color: var(--ivz-fg); }
+.ivz-plot { position: relative; flex: 1; min-height: 0; overflow: hidden; outline: none; }
+.ivz-plot:focus-visible { outline: 1px solid var(--ivz-accent); outline-offset: -1px; }
+.ivz-chart-bar .ivz-plot, .ivz-chart-heatmap .ivz-plot { overflow: auto; }
+.ivz-chart.ivz-chart-heatmap { height: auto; } /* sized by its cells */
+.ivz-svg { display: block; user-select: none; -webkit-user-select: none; }
+.ivz-svg text { font-family: var(--vscode-font-family); font-size: 11px; fill: var(--ivz-muted); }
+.ivz-svg .ivz-tick { font-family: var(--vscode-editor-font-family, monospace); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.ivz-svg .ivz-bar-label { font-family: var(--vscode-font-family); font-size: 11px; }
+.ivz-svg .ivz-axis-label { fill: var(--ivz-muted); }
+.ivz-svg .ivz-empty { fill: var(--ivz-muted); font-size: 12px; }
+
+.ivz-gridline { stroke: var(--ivz-grid); stroke-width: 1; shape-rendering: crispEdges; }
+.ivz-gridline.ivz-zero { stroke: var(--ivz-lines); }
+.ivz-axis { stroke: var(--ivz-lines); stroke-width: 1; shape-rendering: crispEdges; }
+
+.ivz-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.ivz-area { fill-opacity: .14; stroke: none; }
+.ivz-dot { stroke: var(--ivz-bg); stroke-width: 1; }
+.ivz-hover-dot { stroke: var(--ivz-bg); stroke-width: 2; pointer-events: none; }
+.ivz-cross { stroke: var(--ivz-muted); stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+.ivz-highlight { stroke: var(--ivz-accent); stroke-width: 1.5; pointer-events: none; }
+.ivz-overlay { fill: transparent; cursor: crosshair; }
+.ivz-brush { fill: color-mix(in srgb, var(--ivz-accent) 18%, transparent); stroke: var(--ivz-accent); stroke-width: 1; pointer-events: none; }
+
+.ivz-hit { fill: transparent; }
+.ivz-item { cursor: pointer; }
+.ivz-bar-rect { transition: opacity .1s; }
+.ivz-item.ivz-active .ivz-hit { fill: color-mix(in srgb, var(--ivz-fg) 7%, transparent); }
+.ivz-item.ivz-active .ivz-bar-rect { opacity: .8; }
+.ivz-item.ivz-active .ivz-bar-label { fill: var(--ivz-fg); }
+.ivz-marker { stroke: var(--vscode-charts-red, #f14c4c); stroke-width: 1.5; stroke-dasharray: 5 3; pointer-events: none; }
+.ivz-svg .ivz-marker-label { fill: var(--vscode-charts-red, #f14c4c); font-size: 10.5px; pointer-events: none; }
+
+.ivz-heat-bg { fill: color-mix(in srgb, var(--ivz-fg) 4%, transparent); }
+.ivz-item.ivz-cell.ivz-active .ivz-cell-rect { stroke: var(--ivz-fg); stroke-width: 1.5; }
+
+/* ---- legend ---- */
+.ivz-legend { display: flex; flex-wrap: wrap; gap: 2px 4px; padding: 0 0 4px; flex: none; }
+.ivz-legend-item { display: inline-flex; align-items: center; gap: 6px; padding: 1px 6px; border: 1px solid transparent; border-radius: 3px;
+  background: transparent; color: var(--ivz-fg); font: inherit; font-size: 11.5px; cursor: pointer; }
+.ivz-legend-item:hover { background: color-mix(in srgb, var(--ivz-fg) 8%, transparent); }
+.ivz-legend-item:focus-visible { outline: 1px solid var(--ivz-accent); outline-offset: -1px; }
+.ivz-legend-item[aria-pressed="false"] { opacity: .45; }
+.ivz-legend-item[aria-pressed="false"] .ivz-swatch { background: transparent !important; outline: 1px solid var(--ivz-muted); outline-offset: -1px; }
+.ivz-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; flex: none; }
+
+/* ---- tooltip ---- */
+.ivz-tooltip { position: fixed; z-index: 1000; pointer-events: none; max-width: 360px; padding: 6px 8px; border-radius: 3px;
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, #ccc)); background: var(--vscode-editorWidget-background, #252526);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-panel-border, #454545)); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,.36));
+  font-family: var(--vscode-font-family); font-size: 12px; line-height: 1.45; white-space: pre-line; }
+.ivz-tooltip[hidden] { display: none; }
+.ivz-tip-title { font-weight: 600; margin-bottom: 2px; font-family: var(--vscode-editor-font-family, monospace); font-size: 11.5px; }
+.ivz-tip-rows { display: grid; grid-template-columns: auto auto; gap: 0 14px; }
+.ivz-tip-label { display: inline-flex; align-items: center; gap: 6px; color: var(--ivz-muted); }
+.ivz-tip-value { text-align: right; font-family: var(--vscode-editor-font-family, monospace); font-variant-numeric: tabular-nums; }
+.ivz-tip-note { margin-top: 4px; color: var(--ivz-muted); }
+
+/* ---- snapshot graph ---- */
+.ivz-dag { position: relative; color: var(--ivz-fg); }
+.ivz-dag-scroll { overflow-x: auto; overflow-y: hidden; outline: none; }
+.ivz-dag-scroll:focus-visible { outline: 1px solid var(--ivz-accent); outline-offset: -1px; }
+.ivz-dag-lane { fill: color-mix(in srgb, var(--ivz-fg) 3.5%, transparent); }
+.ivz-dag-edge { fill: none; stroke: var(--ivz-lines); stroke-width: 1.5; }
+.ivz-dag-edge.ivz-dim { stroke-dasharray: 3 3; opacity: .55; }
+.ivz-dag-node { cursor: pointer; }
+.ivz-dag-dot { stroke: var(--ivz-bg); stroke-width: 1.5; }
+.ivz-dag-node:hover .ivz-dag-dot { stroke: var(--ivz-fg); }
+.ivz-dag-node.ivz-dim .ivz-dag-dot { opacity: .35; }
+.ivz-dag-cur { fill: var(--ivz-bg); stroke: var(--ivz-fg); stroke-width: 1.5; }
+.ivz-dag-sel { fill: none; stroke: var(--ivz-accent); stroke-width: 2.5; }
+.ivz-dag-cmp { fill: none; stroke: var(--ivz-compare); stroke-width: 2; stroke-dasharray: 3 2; }
+.ivz-pill { cursor: pointer; }
+.ivz-pill rect { stroke-width: 1; }
+.ivz-pill-branch rect { fill: color-mix(in srgb, var(--ivz-accent) 28%, var(--ivz-bg)); stroke: var(--ivz-accent); }
+.ivz-pill-tag rect { fill: color-mix(in srgb, var(--vscode-charts-yellow, #cca700) 18%, var(--ivz-bg)); stroke: var(--vscode-charts-yellow, #cca700); }
+.ivz-svg .ivz-pill-text { fill: var(--ivz-fg); font-size: 10px; font-weight: 600; }
+.ivz-pill.ivz-dim { opacity: .55; }
+.ivz-pill-stem { stroke: var(--ivz-lines); stroke-width: 1; }

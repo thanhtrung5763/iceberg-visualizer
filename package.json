@@ -1,0 +1,134 @@
+{
+  "name": "iceberg-visualizer",
+  "displayName": "Iceberg Visualizer",
+  "description": "Explore Apache Iceberg tables from their metadata folder: snapshots, schema and partition evolution, manifests, data files and column stats.",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "iceberg-visualizer-dev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Data Science",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "iceberg",
+    "apache iceberg",
+    "lakehouse",
+    "metadata",
+    "snapshot",
+    "manifest",
+    "avro"
+  ],
+  "main": "./dist/extension.js",
+  "browser": "./dist/web/extension.js",
+  "activationEvents": [],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js",
+    "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
+    "fixtures": "uv run --python 3.12 --with 'pyiceberg[sql-sqlite,pyarrow,pyiceberg-core,snappy,zstd]==0.12.0' python scripts/gen-fixtures.py",
+    "preview": "node scripts/build.mjs && node dist-test-vscode/server.js",
+    "package": "node scripts/build.mjs --production && vsce package --allow-missing-repository",
+    "fixtures:spark": "JAVA_HOME=$(/usr/libexec/java_home -v 11) uv run --python 3.11 --with pyspark==3.5.6 python scripts/gen-spark-fixtures.py"
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "icebergVisualizer.metadata",
+        "displayName": "Iceberg Visualizer",
+        "selector": [
+          {
+            "filenamePattern": "*.metadata.json"
+          },
+          {
+            "filenamePattern": "*.metadata.json.gz"
+          },
+          {
+            "filenamePattern": "version-hint.text"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "icebergVisualizer.openFolder",
+        "title": "Open Metadata Folder…",
+        "category": "Iceberg"
+      },
+      {
+        "command": "icebergVisualizer.openFromExplorer",
+        "title": "Open in Iceberg Visualizer",
+        "category": "Iceberg"
+      },
+      {
+        "command": "icebergVisualizer.openFromEditor",
+        "title": "Open in Iceberg Visualizer",
+        "category": "Iceberg",
+        "icon": "$(graph)"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "icebergVisualizer.openFromExplorer",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation@90"
+        },
+        {
+          "command": "icebergVisualizer.openFromExplorer",
+          "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.metadata\\.json(\\.gz)?$|^version-hint\\.text$/",
+          "group": "navigation@90"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "icebergVisualizer.openFromEditor",
+          "when": "resourceFilename =~ /\\.metadata\\.json$/ && activeCustomEditorId != icebergVisualizer.metadata",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "icebergVisualizer.openFromExplorer",
+          "when": "false"
+        },
+        {
+          "command": "icebergVisualizer.openFromEditor",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Iceberg Visualizer",
+      "properties": {
+        "icebergVisualizer.cacheMegabytes": {
+          "type": "number",
+          "default": 256,
+          "minimum": 16,
+          "description": "Memory used to cache parsed manifests per open table."
+        }
+      }
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-web": "^0.0.81",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.2.0",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "fzstd": "^0.1.1"
+  }
+}
