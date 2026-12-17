@@ -15,7 +15,7 @@ import { manifestDetail } from './tree';
 
 const FILES_PER_MANIFEST = 50;
 
-interface State { mode?: 'table' | 'json'; jsonPath?: string; panel?: boolean }
+interface State { mode?: 'table' | 'json'; jsonPath?: string; panel?: boolean; focus?: string }
 
 type Data =
   | { t: 'meta' }
@@ -39,13 +39,14 @@ const ACCENT = {
 };
 
 /** Nodes for the table structure of one metadata version. */
-function tableGraph(m: TableMetadata): { nodes: GNode[]; root: string } {
+function tableGraph(m: TableMetadata, focus: string | null = null): { nodes: GNode[]; root: string } {
   const nodes: GNode[] = [];
   const refs = refsBySnapshot(m), live = reachable(m);
   const cur = m.snapshots.find((s) => s.id === m.currentSnapshotId);
   const n = (x: GNode) => (nodes.push(x), x.id);
 
-  const snapIds = [...m.snapshots].reverse().map((s) => {
+  const shown = focus ? m.snapshots.filter((s) => s.id === focus) : [...m.snapshots].reverse();
+  const snapIds = shown.map((s) => {
     const refNames = (refs.get(s.id) ?? []).map((r) => (r.type === 'tag' ? `◆ ${r.name}` : `⑂ ${r.name}`)).join(' ');
     const list = n({
       id: `l:${s.id}`, kind: 'manifest-list', accent: ACCENT.list, lazy: true, children: [],
@@ -55,7 +56,7 @@ function tableGraph(m: TableMetadata): { nodes: GNode[]; root: string } {
     });
     return n({
       id: `s:${s.id}`, kind: 'snapshot', title: shortId(s.id), badge: s.operation, accent: opColor(s.operation),
-      dim: !live.has(s.id), children: [list], collapsed: true,
+      dim: !live.has(s.id), children: [list], collapsed: !focus,
       rows: rows(
         row('snapshot-id', s.id, { kind: 'number' }),
         refNames ? row('refs', refNames, { kind: 'string' }) : null,
@@ -71,7 +72,7 @@ function tableGraph(m: TableMetadata): { nodes: GNode[]; root: string } {
       data: { t: 'snapshot', s } satisfies Data,
     });
   });
-  const snaps = n({ id: 'snaps', kind: 'array', title: `snapshots [${m.snapshots.length}]`, accent: ACCENT.group, children: snapIds, rows: [] });
+  const snaps = n({ id: 'snaps', kind: 'array', title: focus ? `snapshots [1 of ${m.snapshots.length}]` : `snapshots [${m.snapshots.length}]`, accent: ACCENT.group, children: snapIds, rows: [] });
 
   const schemaIds = [...m.schemas].reverse().map((sc) => n({
     id: `sc:${sc.schemaId}`, kind: 'schema', title: `schema #${sc.schemaId}`, badge: sc.schemaId === m.currentSchemaId ? 'current' : undefined, accent: ACCENT.schema, children: [],
@@ -86,7 +87,7 @@ function tableGraph(m: TableMetadata): { nodes: GNode[]; root: string } {
   const specs = n({ id: 'specs', kind: 'array', title: `partition-specs [${m.specs.length}]`, accent: ACCENT.group, children: specIds, rows: [], collapsed: true });
 
   const refNode = n({
-    id: 'refs', kind: 'ref', title: `refs {${m.refs.length}}`, accent: ACCENT.group, children: [], collapsed: false,
+    id: 'refs', kind: 'ref', title: `refs {${m.refs.length}}`, accent: ACCENT.group, children: [], collapsed: !!focus,
     rows: m.refs.map((r) => ({ key: `${r.type === 'tag' ? '◆' : '⑂'} ${r.name}`, display: shortId(r.snapshotId), kind: 'link' as const, title: r.snapshotId })),
   });
   const propEntries = Object.entries(m.properties);
@@ -163,6 +164,11 @@ export const graphView: ViewDef = {
     modeTable.title = 'The table structure: metadata, snapshots, manifests and files';
     modeJson.title = 'A file as written, in the style of JSON Crack';
     const fileSel = el('select', 'graph-file');
+    fileSel.title = 'File to draw';
+    const verSel = el('select', 'graph-version');
+    verSel.title = 'Metadata version to draw';
+    const snapSel = el('select', 'graph-snapshot');
+    snapSel.title = 'Snapshot to draw: all, or one with its manifests opened';
     const search = el('input', 'filter graph-search');
     search.placeholder = 'Search nodes  ( / )';
     const count = el('span', 'muted small graph-count');
@@ -172,20 +178,31 @@ export const graphView: ViewDef = {
     const detail = el('div', 'graph-detail');
     root.append(
       h('div', 'toolbar-row graph-toolbar',
-        h('div', 'seg', modeTable, modeJson), fileSel, search, count,
+        h('div', 'seg', modeTable, modeJson),
+        h('label', 'graph-pick', el('span', 'muted small', 'Metadata'), verSel),
+        h('label', 'graph-pick', el('span', 'muted small', 'Snapshot'), snapSel),
+        h('label', 'graph-pick graph-file-pick', el('span', 'muted small', 'File'), fileSel),
+        el('span', 'spacer'), panelBtn),
+      h('div', 'toolbar-row graph-toolbar',
+        search, count,
         btn('↑', 'Previous match (Shift+Enter)', () => graph.prevMatch()), btn('↓', 'Next match (Enter)', () => graph.nextMatch()),
         el('span', 'spacer'),
         btn('−', 'Zoom out', () => graph.zoomBy(1 / 1.25)), btn('+', 'Zoom in', () => graph.zoomBy(1.25)), btn('⤢', 'Fit to view (F)', () => graph.fit()),
         btn('1:1', 'Reset zoom', () => graph.resetZoom()),
         btn('⊟', 'Collapse all', () => graph.collapseAll()), btn('⊞', 'Expand loaded nodes two levels', () => void graph.expandToDepth(2)),
-        btn('⇩ SVG', 'Open the graph as an SVG document', () => void call('openText', { content: graph.exportSvg(), language: 'xml', title: 'graph.svg' })),
-        panelBtn),
+        btn('⇩ SVG', 'Open the graph as an SVG document', () => void call('openText', { content: graph.exportSvg(), language: 'xml', title: 'graph.svg' }))),
       h('div', 'graph-body', canvas, detail),
     );
     const applyPanel = () => { const on = st().panel ?? true; detail.hidden = !on; panelBtn.classList.toggle('on', on); };
     applyPanel();
 
-    const metaCtx = (s: Snapshot | null): Ctx => ({ ...cur, selected: s, compare: null });
+    // The graph can draw any version, independently of the version shown in the other views.
+    let file = ctx.file;
+    let meta = ctx.meta;
+    /** 'all' or a snapshot id to focus on. */
+    let focus: string = st().focus ?? 'all';
+    const sameVersion = () => file === cur.file;
+    const metaCtx = (s: Snapshot | null): Ctx => ({ ...cur, file, meta, selected: s, compare: null });
     const copy = (text: string) => void navigator.clipboard.writeText(text).then(() => cur.toast('Copied'));
     const placeholder = () => detail.replaceChildren(el('div', 'empty', 'Click a node to see its details. Double-click opens it; drag to pan; Ctrl/⌘+wheel to zoom.'));
 
@@ -201,7 +218,7 @@ export const graphView: ViewDef = {
       }
       switch (d.t) {
         case 'meta': {
-          const m = cur.meta;
+          const m = meta;
           detail.replaceChildren(h('div', 'toolbar-row', el('h3', '', m.file)), h('div', 'toolbar-row', link('Open the JSON', () => cur.openRaw(m.file)), link('Draw as JSON graph', () => openJson(m.file))),
             kvTable([['Format version', `v${m.formatVersion}`], ['Location', h('span', 'mono selectable', m.location)], ['Snapshots', String(m.snapshots.length)], ['Schemas', String(m.schemas.length)], ['Specs', String(m.specs.length)]]));
           return;
@@ -213,7 +230,7 @@ export const graphView: ViewDef = {
               lp ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(lp)), link('Draw as JSON graph', () => openJson(lp))) : '',
               kvTable([['Path', lp ? h('span', 'mono selectable', lp) : undefined], ['Snapshot', h('span', 'mono', d.s.id)]]));
           } else detail.replaceChildren(...snapshotDetail(metaCtx(d.s)));
-          if (cur.selected?.id !== d.s.id) cur.select(d.s.id);
+          if (sameVersion() && cur.selected?.id !== d.s.id) cur.select(d.s.id);
           return;
         case 'manifest': {
           void manifestDetail(detail, metaCtx(d.s), d.m).then(() => {
@@ -232,18 +249,18 @@ export const graphView: ViewDef = {
       onSelect: showDetail,
       onActivate: (node) => {
         const d = node.data as Data | undefined;
-        if (d?.t === 'more') { cur.select(d.s.id); cur.saveViewState('files', { manifest: d.m.local, status: 'all' }); cur.go('files'); }
+        if (d?.t === 'more') { if (!sameVersion()) cur.setVersion(file); cur.select(d.s.id); cur.saveViewState('files', { manifest: d.m.local, status: 'all' }); cur.go('files'); }
         else if (d?.t === 'manifest' && d.m.local) cur.openRaw(d.m.path);
         else if (d?.t === 'list' && d.s.manifestList) cur.openRaw(d.s.manifestList);
-        else if (d?.t === 'meta') cur.openRaw(cur.file);
+        else if (d?.t === 'meta') cur.openRaw(file);
         else void graph.toggle(node.id);
       },
       onContextMenu: (node, x, y) => {
         const d = node.data as Data | undefined;
-        const path = d?.t === 'manifest' ? d.m.path : d?.t === 'list' ? d.s.manifestList : d?.t === 'file' ? d.r.path : d?.t === 'meta' ? cur.file : null;
+        const path = d?.t === 'manifest' ? d.m.path : d?.t === 'list' ? d.s.manifestList : d?.t === 'file' ? d.r.path : d?.t === 'meta' ? file : null;
         const items = [
           { label: 'Copy title', action: () => copy(node.title) },
-          ...(d?.t === 'snapshot' ? [{ label: 'Copy snapshot id', action: () => copy(d.s.id) }, { label: 'Open in Snapshots', action: () => { cur.select(d.s.id); cur.go('snapshots'); } }] : []),
+          ...(d?.t === 'snapshot' ? [{ label: 'Copy snapshot id', action: () => copy(d.s.id) }, { label: 'Focus on this snapshot', action: () => setFocus(d.s.id) }, { label: 'Open in Snapshots', action: () => { if (!sameVersion()) cur.setVersion(file); cur.select(d.s.id); cur.go('snapshots'); } }] : []),
           ...(path ? [{ label: 'Copy path', action: () => copy(path) }] : []),
           ...(path && d?.t !== 'file' ? [{ label: 'Draw as JSON graph', action: () => openJson(path) }] : []),
         ];
@@ -252,12 +269,12 @@ export const graphView: ViewDef = {
       loadChildren: async (node) => {
         const d = node.data as Data;
         if (d.t === 'list') {
-          const list = await call('manifestList', { file: cur.file, snapshotId: d.s.id });
+          const list = await call('manifestList', { file, snapshotId: d.s.id });
           graph.updateNode(node.id, { rows: [{ key: 'manifests', value: list.length, kind: 'number' }, { key: 'data', value: list.filter((x) => x.content === 'data').length, kind: 'number' }, { key: 'deletes', value: list.filter((x) => x.content === 'deletes').length, kind: 'number' }] });
           return list.map((mf) => manifestNode(d.s, mf));
         }
         if (d.t === 'manifest' && d.m.local) {
-          const page = await call('manifestEntries', { file: cur.file, snapshotId: d.s.id, local: d.m.local, offset: 0, limit: FILES_PER_MANIFEST });
+          const page = await call('manifestEntries', { file, snapshotId: d.s.id, local: d.m.local, offset: 0, limit: FILES_PER_MANIFEST });
           const out = page.rows.map((r) => fileNode(d.s, d.m, r));
           if (page.total > page.rows.length) {
             out.push({ id: `more:${d.s.id}:${d.m.local}`, kind: 'more', title: `… ${fmtInt(page.total - page.rows.length)} more files`, children: [], rows: [{ key: 'open', display: 'double-click: list in Files', kind: 'muted' }], data: { t: 'more', s: d.s, m: d.m } satisfies Data });
@@ -268,42 +285,93 @@ export const graphView: ViewDef = {
       },
     });
 
-    // ---- modes --------------------------------------------------------------------------------
-    const files = (): { path: string; label: string }[] => {
-      const s = cur.selected;
-      const out = [{ path: cur.file, label: `metadata · ${cur.file}` }];
-      if (s?.manifestList) out.push({ path: s.manifestList, label: `manifest list of ${shortId(s.id)} · ${baseName(s.manifestList)}` });
-      const extra = st().jsonPath;
-      if (extra && !out.some((o) => o.path === extra)) out.push({ path: extra, label: baseName(extra) });
-      return out;
+    // ---- pickers --------------------------------------------------------------------------------
+    const option = (value: string, label: string, selected: boolean) => { const o = el('option', '', label); o.value = value; o.selected = selected; return o; };
+    const group = (label: string, opts: HTMLOptionElement[]) => { const g = el('optgroup'); g.label = label; g.append(...opts); return g; };
+    const focusSnap = (): Snapshot | null => (focus === 'all' ? null : meta.snapshots.find((x) => x.id === focus) ?? null);
+
+    const fillVersions = () => {
+      verSel.replaceChildren(...[...cur.versions].reverse().map((v) => option(v.file,
+        `${v.seq >= 0 ? `#${v.seq} ` : ''}${v.file}${v.file === cur.latest ? ' (current)' : ''}${v.file === cur.file ? ' · shown' : ''}`, v.file === file)));
     };
-    const fillFiles = () => {
-      const want = st().jsonPath ?? cur.file;
-      fileSel.replaceChildren(...files().map((f) => { const o = el('option', '', f.label); o.value = f.path; o.selected = f.path === want; return o; }));
+    const fillSnapshots = () => {
+      const refs = refsBySnapshot(meta);
+      snapSel.replaceChildren(
+        option('all', `All snapshots (${meta.snapshots.length})`, focus === 'all'),
+        ...[...meta.snapshots].reverse().map((x) => option(x.id,
+          `${shortId(x.id)} · ${x.operation} · #${x.sequenceNumber}${(refs.get(x.id) ?? []).map((r) => ` ${r.type === 'tag' ? '◆' : '⑂'}${r.name}`).join('')}${x.id === meta.currentSnapshotId ? ' (current)' : ''}`, x.id === focus)),
+      );
     };
+    /** Files JSON mode can draw: every metadata version, the chosen snapshot's manifest list and manifests, statistics files. */
+    const fillFiles = async () => {
+      const want = st().jsonPath ?? file;
+      const s = focusSnap() ?? (sameVersion() ? cur.selected : null) ?? meta.snapshots.find((x) => x.id === meta.currentSnapshotId) ?? null;
+      const groups: HTMLOptGroupElement[] = [group('Metadata files', [...cur.versions].reverse().map((v) => option(v.file, v.file, v.file === want)))];
+      if (s?.manifestList) {
+        const opts = [option(s.manifestList, `manifest list · ${baseName(s.manifestList)}`, s.manifestList === want)];
+        try {
+          const list = await call('manifestList', { file, snapshotId: s.id });
+          for (const mf of list) if (mf.local) opts.push(option(mf.path, `${mf.content === 'deletes' ? 'delete manifest' : 'manifest'} · ${baseName(mf.path)}`, mf.path === want));
+        } catch { /* listed without manifests */ }
+        groups.push(group(`Snapshot ${shortId(s.id)} · ${s.operation}`, opts));
+      }
+      if (meta.statistics.length) groups.push(group('Statistics files', meta.statistics.map((x) => option(x.path, baseName(x.path), x.path === want))));
+      const listed = groups.some((g) => [...g.querySelectorAll('option')].some((o) => o.value === want));
+      if (!listed) groups.push(group('Other', [option(want, baseName(want), true)]));
+      fileSel.replaceChildren(...groups);
+    };
+
+    const setVersion = async (f: string) => {
+      if (f === file) return;
+      meta = await call('metadata', { file: f });
+      file = f;
+      if (focus !== 'all' && !meta.snapshots.some((x) => x.id === focus)) focus = 'all';
+      cur.saveViewState('graph', { focus, jsonPath: undefined });
+      fillVersions(); fillSnapshots();
+      void render();
+    };
+    const setFocus = (id: string) => {
+      focus = id;
+      cur.saveViewState('graph', { focus: id });
+      fillSnapshots();
+      if (id !== 'all' && sameVersion() && cur.selected?.id !== id) cur.select(id);
+      // In JSON mode a new snapshot means its manifest list is the natural file to draw.
+      const s = focusSnap();
+      if ((st().mode ?? 'table') === 'json' && s?.manifestList) cur.saveViewState('graph', { jsonPath: s.manifestList });
+      void render();
+    };
+    verSel.addEventListener('change', () => void setVersion(verSel.value));
+    snapSel.addEventListener('change', () => setFocus(snapSel.value));
 
     let token = 0;
     const render = async () => {
       const mode = st().mode ?? 'table';
       modeTable.classList.toggle('on', mode === 'table');
       modeJson.classList.toggle('on', mode === 'json');
-      fileSel.hidden = mode !== 'json';
+      (fileSel.parentElement as HTMLElement).hidden = mode !== 'json';
       placeholder();
       const my = ++token;
       if (mode === 'table') {
-        const g = tableGraph(cur.meta);
+        const fs = focusSnap();
+        const g = tableGraph(meta, fs?.id ?? null);
         graph.setData(g.nodes, g.root);
-        // Start readable (not fitted): centred on the selected snapshot.
-        if (cur.selected) {
-          const id = `s:${cur.selected.id}`;
+        if (fs) {
+          // Focused: open the manifest list so its manifests show straight away.
+          await graph.expand(`l:${fs.id}`).catch(() => undefined);
+          if (my !== token) return;
+        }
+        // Start readable (not fitted): centred on the focused or selected snapshot.
+        const target = fs ?? (sameVersion() ? cur.selected : null);
+        if (target) {
+          const id = `s:${target.id}`;
           await graph.reveal(id, { select: true, center: true });
           const n = graph.node(id);
           if (n) showDetail(n, null);
         }
         return;
       }
-      fillFiles();
-      const path = st().jsonPath ?? cur.file;
+      void fillFiles();
+      const path = st().jsonPath ?? file;
       canvas.classList.add('loading');
       try {
         const r = await call('rawJson', { path, limit: 200 });
@@ -320,6 +388,7 @@ export const graphView: ViewDef = {
     modeTable.addEventListener('click', () => { cur.saveViewState('graph', { mode: 'table' }); void render(); });
     modeJson.addEventListener('click', () => { cur.saveViewState('graph', { mode: 'json' }); void render(); });
     fileSel.addEventListener('change', () => openJson(fileSel.value));
+    fillVersions(); fillSnapshots();
 
     search.addEventListener('input', () => {
       const n = graph.search(search.value);
@@ -342,8 +411,9 @@ export const graphView: ViewDef = {
         cur = c;
         if (c.selected?.id !== shownSel) {
           shownSel = c.selected?.id;
-          if ((st().mode ?? 'table') === 'table' && c.selected && graph.selected() !== `s:${c.selected.id}`) { const id = `s:${c.selected.id}`; void graph.reveal(id, { select: true, center: true }).then(() => { const n = graph.node(id); if (n) showDetail(n, null); }); }
-          if (st().mode === 'json') fillFiles();
+          if (c.selected && sameVersion() && focus !== 'all' && focus !== c.selected.id) { setFocus(c.selected.id); return; }
+          if ((st().mode ?? 'table') === 'table' && sameVersion() && c.selected && graph.selected() !== `s:${c.selected.id}`) { const id = `s:${c.selected.id}`; void graph.reveal(id, { select: true, center: true }).then(() => { const n = graph.node(id); if (n) showDetail(n, null); }); }
+          if (st().mode === 'json') void fillFiles();
         }
       },
       dispose: () => graph.destroy(),
