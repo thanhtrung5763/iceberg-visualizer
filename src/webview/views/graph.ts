@@ -233,9 +233,7 @@ export const graphView: ViewDef = {
           if (sameVersion() && cur.selected?.id !== d.s.id) cur.select(d.s.id);
           return;
         case 'manifest': {
-          void manifestDetail(detail, metaCtx(d.s), d.m).then(() => {
-            if (d.m.local) detail.querySelector('.toolbar-row:nth-of-type(2)')?.append(link('Draw as JSON graph', () => openJson(d.m.path)));
-          });
+          void manifestDetail(detail, metaCtx(d.s), d.m, { graph: () => openJson(d.m.path) });
           return;
         }
         case 'file': return void showFileDetail(detail, metaCtx(d.s), d.s.id, d.r);
