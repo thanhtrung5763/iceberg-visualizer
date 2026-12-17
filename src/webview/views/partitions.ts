@@ -2,6 +2,9 @@
 import { fieldIndex } from '../../core/metadata';
 import type { TableMetadata } from '../../shared/model';
 import type { Ctx, ViewDef } from '../common';
+import { formatBytes, formatCount } from '../../core/format';
+import { call } from '../rpc';
+import { barChart, heatmap, type Handle } from '../svg/chart';
 import { badge, el, h, section } from '../ui';
 
 export const partitionsView: ViewDef = {
@@ -9,9 +12,16 @@ export const partitionsView: ViewDef = {
   label: 'Partitions',
   create(ctx) {
     const root = el('div', 'view partitions-view');
-    const render = (c: Ctx) => root.replaceChildren(...build(c));
+    const extra = el('div', 'partition-extra');
+    let shown = '';
+    let handle: Handle<any> | null = null;
+    const render = (c: Ctx) => {
+      root.replaceChildren(...build(c), extra);
+      const sid = c.selected?.id ?? c.meta.currentSnapshotId;
+      if (sid && sid + c.file !== shown) { shown = sid + c.file; handle?.destroy(); handle = null; void layout(c, sid, extra).then((hd) => { handle = hd; }); }
+    };
     render(ctx);
-    return { el: root, update: render };
+    return { el: root, update: render, dispose: () => handle?.destroy() };
   },
 };
 
@@ -56,6 +66,58 @@ function build(ctx: Ctx): Node[] {
   return [
     section(`Partition specs (${m.specs.length})`, el('p', 'muted small', 'Every spec stays in the metadata after partition evolution: files written under an older spec keep its layout. New data is written with the default spec.'), ...[...specs].reverse()),
     section(`Sort orders (${m.sortOrders.length})`, ...(orders.length ? orders : [el('div', 'muted', 'None (format v1).')])),
-    el('div', 'partition-extra'),
   ];
+}
+
+/** Records per partition of a snapshot: a heatmap over the first two fields of the default spec, else bars. */
+async function layout(ctx: Ctx, snapshotId: string, host: HTMLElement): Promise<Handle<any> | null> {
+  host.replaceChildren(section('Data layout of the selected snapshot', el('div', 'muted', 'Reading manifests…')));
+  try {
+    const stats = (await call('partitions', { file: ctx.file, snapshotId })).filter((p) => p.files > 0);
+    const spec = ctx.meta.specs.find((s) => s.specId === ctx.meta.defaultSpecId);
+    const chart = el('div', 'chart-host tall');
+    const note = el('p', 'muted small');
+    host.replaceChildren(section('Data layout of the selected snapshot', note, chart));
+    if (!stats.length) { note.textContent = 'No data files.'; return null; }
+    const inSpec = stats.filter((p) => p.specId === ctx.meta.defaultSpecId);
+    const fields = spec?.fields.filter((f) => f.transform !== 'void') ?? [];
+    const go = (partition: string) => { ctx.saveViewState('files', { partition, status: 'live' }); ctx.go('files'); };
+    if (fields.length >= 2 && inSpec.length > 1) {
+      // Rows: values of the first field; columns: values of the second (other fields are summed).
+      const split = (p: string) => Object.fromEntries(p.split(', ').map((kv) => { const i = kv.indexOf('='); return [kv.slice(0, i), kv.slice(i + 1)]; }));
+      const [f1, f2] = [fields[0].name, fields[1].name];
+      const cells = new Map<string, { v: number; files: number; bytes: number; parts: string[] }>();
+      const rows = new Set<string>(), cols = new Set<string>();
+      for (const p of inSpec) {
+        const kv = split(p.partition);
+        const r = kv[f1] ?? 'null', c = kv[f2] ?? 'null';
+        rows.add(r); cols.add(c);
+        const k = `${r}\u0000${c}`;
+        const cell = cells.get(k) ?? { v: 0, files: 0, bytes: 0, parts: [] };
+        cell.v += p.records; cell.files += p.files; cell.bytes += p.bytes; cell.parts.push(p.partition);
+        cells.set(k, cell);
+      }
+      const R = [...rows].sort(), Cs = [...cols].sort((x, y) => (Number(x) - Number(y)) || x.localeCompare(y));
+      note.textContent = `Records by ${f1} (rows) and ${f2} (columns) in spec #${spec!.specId}${fields.length > 2 ? `; other fields (${fields.slice(2).map((f) => f.name).join(', ')}) are summed` : ''}. ${stats.length - inSpec.length ? `${stats.length - inSpec.length} partitions of older specs are not shown.` : ''} Click a cell to list its files.`;
+      const list: { r: number; c: number; v: number; title: string }[] = [];
+      for (const [k, cell] of cells) {
+        const [r, c] = k.split('\u0000');
+        list.push({ r: R.indexOf(r), c: Cs.indexOf(c), v: cell.v, title: `${f1}=${r}, ${f2}=${c}\n${cell.v.toLocaleString()} records · ${cell.files} files · ${formatBytes(cell.bytes)}` });
+      }
+      return heatmap(chart, { rows: R, cols: Cs, cells: list, format: formatCount, onClick: (cell) => {
+        const hit = cells.get(`${R[cell.r]}\u0000${Cs[cell.c]}`);
+        if (hit?.parts.length === 1) go(hit.parts[0]); else { ctx.saveViewState('files', { text: `${f1}=${R[cell.r]}`, status: 'live', partition: null }); ctx.go('files'); }
+      } });
+    }
+    chart.style.height = `${Math.max(240, Math.min(40, stats.length) * 20 + 50)}px`;
+    note.textContent = `${stats.length.toLocaleString()} partitions with data${stats.length > 40 ? ', largest 40 shown' : ''}. Yellow bars are partitions of older specs. Click one to list its files.`;
+    return barChart(chart, {
+      horizontal: true, yFormat: formatCount,
+      data: stats.slice(0, 40).map((p) => ({ label: p.partition || '(unpartitioned)', value: p.records, id: p.partition, color: p.specId === ctx.meta.defaultSpecId ? 'var(--vscode-charts-blue, #3794ff)' : 'var(--vscode-charts-yellow, #cca700)', title: `${p.files} files · ${formatBytes(p.bytes)}` })),
+      onClick: (d) => go(d.id ?? ''),
+    });
+  } catch (e) {
+    host.replaceChildren(section('Data layout of the selected snapshot', el('div', 'error', (e as Error).message)));
+    return null;
+  }
 }

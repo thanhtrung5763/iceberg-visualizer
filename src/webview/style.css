@@ -205,3 +205,21 @@ table { border-collapse: collapse; }
 .file-detail .toolbar-row h3, .tree-detail .toolbar-row h3 { word-break: break-all; }
 .stats-table th, .stats-table td { padding: 3px 5px; font-size: 12px; }
 .file-detail { overflow-x: auto; }
+
+/* ---- charts, diff, progress ---- */
+.progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 30; background: linear-gradient(to right, var(--vscode-progressBar-background, #0e70c0) var(--p, 0%), transparent var(--p, 0%)); }
+.progress[hidden] { display: none; }
+.chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.chart-panel { border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px; margin-bottom: 14px; min-width: 0; }
+.chart-grid .chart-panel { margin-bottom: 0; }
+.chart-title { display: flex; align-items: baseline; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.chart-host { position: relative; min-height: 60px; }
+.chart-host.tall .ivz-chart { height: 360px; }
+.chart-loading { padding: 40px 0; text-align: center; }
+.delta .plus, .plus { color: var(--ok); }
+.delta .minus, .minus { color: var(--error); }
+.delta { font-size: 16px; }
+.commit-path { display: flex; flex-wrap: wrap; gap: 4px; margin: 10px 0; }
+.scroll-box { max-height: 420px; overflow: auto; }
+.diff-view .columns { margin-top: 6px; }
+.chart-grid { grid-template-columns: repeat(auto-fit, minmax(max(380px, calc(50% - 14px)), 1fr)); }

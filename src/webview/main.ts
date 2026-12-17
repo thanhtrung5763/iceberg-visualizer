@@ -7,11 +7,13 @@ import { el, h } from './ui';
 import { overviewView } from './views/overview';
 import { partitionsView } from './views/partitions';
 import { schemaView } from './views/schema';
+import { chartsView } from './views/charts';
+import { diffView } from './views/diff';
 import { filesView } from './views/files';
 import { snapshotsView } from './views/snapshots';
 import { treeView } from './views/tree';
 
-const VIEWS: ViewDef[] = [overviewView, snapshotsView, treeView, filesView, schemaView, partitionsView];
+const VIEWS: ViewDef[] = [overviewView, snapshotsView, treeView, filesView, schemaView, partitionsView, chartsView, diffView];
 
 interface Saved { view?: string; file?: string | null; followLatest?: boolean; selected?: string | null; compare?: string | null; viewStates?: Record<string, object> }
 
@@ -37,6 +39,7 @@ class App {
   readonly tabs = el('nav', 'tabs');
   readonly content = el('div', 'content');
   readonly toasts = el('div', 'toast');
+  readonly progressEl = el('div', 'progress');
 
   constructor() {
     this.versionSelect.title = 'Metadata version: every metadata file is a full table state';
@@ -45,7 +48,8 @@ class App {
     reload.title = 'Reload the folder';
     reload.addEventListener('click', () => void this.reloadFolder());
     this.banner.hidden = true;
-    this.root.append(h('header', 'topbar', this.title, el('span', 'spacer'), el('label', 'muted', 'Version'), this.versionSelect, reload), this.banner, this.tabs, this.content, this.toasts);
+    this.progressEl.hidden = true;
+    this.root.append(this.progressEl, h('header', 'topbar', this.title, el('span', 'spacer'), el('label', 'muted', 'Version'), this.versionSelect, reload), this.banner, this.tabs, this.content, this.toasts);
     document.getElementById('app')!.append(this.root);
     for (const v of VIEWS) {
       const b = el('button', 'tab', v.label);
@@ -56,6 +60,7 @@ class App {
     onEvent((e) => {
       if (e.name === 'versions') this.onVersions(e.versions, e.current);
       else if (e.name === 'command') this.go(e.command);
+      else if (e.name === 'progress') this.progress(e.done, e.total);
     });
     addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && /^[1-9]$/.test(e.key)) {
@@ -108,7 +113,14 @@ class App {
     this.save({ file, followLatest: user ? file === this.latest : this.saved.followLatest ?? true });
     this.render(true);
     const m = this.meta;
-    call('health', { file }).then((h) => { if (this.meta === m) { this.hints = h; this.render(); } }, () => { this.hints = []; });
+    call('health', { file }).then(async (h) => {
+      if (this.meta !== m) return;
+      this.hints = h;
+      this.render();
+      // Hints from the manifests come later: they read every manifest of the current snapshot.
+      const deep = await call('deepHealth', { file }).catch(() => []);
+      if (this.meta === m && deep.length) { this.hints = [...h, ...deep]; this.render(); }
+    }, () => { this.hints = []; });
   }
 
   onVersions(versions: VersionInfo[], current: string | null) {
@@ -194,6 +206,16 @@ class App {
   save(patch: Partial<Saved>) {
     this.saved = { ...this.saved, ...patch, viewStates: this.viewStates };
     vscode.setState(this.saved);
+  }
+
+  private progressTimer: ReturnType<typeof setTimeout> | undefined;
+  progress(done: number, total: number) {
+    const bar = this.progressEl;
+    bar.hidden = done >= total;
+    bar.style.setProperty('--p', `${Math.round((done / Math.max(1, total)) * 100)}%`);
+    bar.title = `Reading manifests: ${done} of ${total}`;
+    clearTimeout(this.progressTimer);
+    this.progressTimer = setTimeout(() => { bar.hidden = true; }, 10_000);
   }
 
   toast(message: string, error = false) {

@@ -568,7 +568,14 @@ export function histogram(host: HTMLElement, opts: HistogramOpts): Handle<Histog
   let bins: Bin[] = [];
   let anchors: [number, number][] = [];
   const fmt = () => o.format ?? formatCount;
-  const binIt = () => { bins = o.log2 ? log2Bins(o.values) : linearBins(o.values, 20); };
+  const binIt = () => {
+    bins = o.log2 ? log2Bins(o.values) : linearBins(o.values, 20);
+    // Extend power-of-two bins (empty) up to the marker, so a far-away target shows how far off the files are.
+    const mk = o.marker?.value;
+    if (o.log2 && mk && bins.length) {
+      while (bins[bins.length - 1].hi <= mk && bins.length < 48) { const last = bins[bins.length - 1]; bins.push({ lo: last.hi, hi: last.hi * 2, count: 0 }); }
+    }
+  };
 
   /** Position of a value in bin-index space (bins are equal width on screen). */
   const binPos = (v: number): number => {
