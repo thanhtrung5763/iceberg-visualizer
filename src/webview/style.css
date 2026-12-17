@@ -223,3 +223,31 @@ table { border-collapse: collapse; }
 .scroll-box { max-height: 420px; overflow: auto; }
 .diff-view .columns { margin-top: 6px; }
 .chart-grid { grid-template-columns: repeat(auto-fit, minmax(max(380px, calc(50% - 14px)), 1fr)); }
+
+/* ---- tree (selection-driven) ---- */
+.tree-view .toolbar-row .filter { width: 340px; }
+.tnode.dim > .trow { opacity: .6; }
+.tgroup { font-weight: 600; }
+.badge.shown { background: color-mix(in srgb, var(--vscode-focusBorder) 45%, transparent); }
+.tree:focus .trow.active { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.tnode[hidden] { display: none; }
+.trow .ref { margin-right: 0; }
+.notice { display: flex; align-items: center; gap: 8px; padding: 6px 8px; margin-bottom: 8px; background: var(--vscode-editorInfo-background, var(--faint)); border-left: 3px solid var(--vscode-notificationsInfoIcon-foreground, #3794ff); border-radius: 2px; }
+
+/* ---- graph view ---- */
+.graph-view { display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box; padding-bottom: 12px; }
+.graph-toolbar { flex-wrap: wrap; gap: 6px; }
+.graph-toolbar .seg { display: inline-flex; }
+.graph-toolbar .seg button { border-radius: 0; }
+.graph-toolbar .seg button:first-child { border-radius: 2px 0 0 2px; }
+.graph-toolbar .seg button:last-child { border-radius: 0 2px 2px 0; }
+.graph-toolbar button.on, .graph-toolbar .seg button.on { background: var(--vscode-button-background); color: var(--vscode-button-foreground); }
+.graph-toolbar .graph-search { width: 220px; }
+.graph-toolbar .graph-file { max-width: 380px; }
+.graph-toolbar .icon-btn { min-width: 28px; padding: 2px 6px; }
+.graph-body { flex: 1; min-height: 0; display: flex; gap: 0; border: 1px solid var(--vscode-panel-border); border-radius: 3px; overflow: hidden; }
+.graph-canvas { flex: 1; min-width: 0; position: relative; outline: none; }
+.graph-canvas.loading { opacity: .5; }
+.graph-detail { width: 380px; flex: none; overflow: auto; padding: 10px 12px; border-left: 1px solid var(--vscode-panel-border); background: var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+.graph-detail[hidden] { display: none; }
+.graph-row-detail { padding: 6px 8px; margin-bottom: 8px; background: var(--faint, rgba(128,128,128,.1)); border-radius: 3px; word-break: break-all; }

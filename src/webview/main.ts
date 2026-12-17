@@ -12,8 +12,9 @@ import { diffView } from './views/diff';
 import { filesView } from './views/files';
 import { snapshotsView } from './views/snapshots';
 import { treeView } from './views/tree';
+import { graphView } from './views/graph';
 
-const VIEWS: ViewDef[] = [overviewView, snapshotsView, treeView, filesView, schemaView, partitionsView, chartsView, diffView];
+const VIEWS: ViewDef[] = [overviewView, snapshotsView, treeView, graphView, filesView, schemaView, partitionsView, chartsView, diffView];
 
 interface Saved { view?: string; file?: string | null; followLatest?: boolean; selected?: string | null; compare?: string | null; viewStates?: Record<string, object> }
 

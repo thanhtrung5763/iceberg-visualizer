@@ -28,6 +28,10 @@ export interface Methods {
   health: [{ file: string }, Hint[]];
   /** Opens a file of the folder (or an absolute metadata path that resolves into it) in a VS Code editor. */
   openRaw: [{ path: string }, boolean];
+  /** A file of the folder as JSON: metadata as written, Avro decoded (records capped at `limit`), Puffin footer. Null when not in the folder. */
+  /** Shows generated text (e.g. an exported SVG) in a new editor tab. */
+  openText: [{ content: string; language: string; title: string }, void];
+  rawJson: [{ path: string; limit?: number }, { name: string; json: unknown; total?: number } | null];
   manifestList: [{ file: string; snapshotId: string }, ManifestFile[]];
   manifestInfo: [{ file: string; local: string }, ManifestInfo];
   manifestEntries: [{ file: string; snapshotId: string; local: string; offset: number; limit: number }, { total: number; rows: FileRow[] }];

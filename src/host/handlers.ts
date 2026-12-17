@@ -1,5 +1,6 @@
 // RPC handlers for one webview. Kept free of `vscode` imports so the browser preview harness
 // (test/preview) serves the exact same API.
+import { gunzip, isGzip, parseJsonLossless } from '../core/json';
 import { readPuffinFooter } from '../core/puffin';
 import type { TableSession } from '../core/session';
 import type { Methods } from '../shared/protocol';
@@ -57,6 +58,19 @@ export function createHandlers(s: TableSession, env: HostEnv): Handlers {
         await env.openText(JSON.stringify(footer, null, 2), 'json', name);
       } else await env.openFile(name);
       return true;
+    },
+    openText: ({ content, language, title }) => env.openText(content, language, title),
+    rawJson: async ({ path, limit = 500 }) => {
+      const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
+      if (!name) return null;
+      if (name.endsWith('.avro')) {
+        const { header, records } = await s.readAvroFile(name);
+        return { name, json: JSON.parse(avroToJson(header.meta, records.slice(0, limit))), total: records.length };
+      }
+      const bytes = await s.src.read(name);
+      if (/\.(stats|puffin)$/.test(name)) return { name, json: readPuffinFooter(bytes) };
+      const raw = isGzip(bytes) ? gunzip(bytes) : bytes;
+      return { name, json: parseJsonLossless(new TextDecoder().decode(raw)) };
     },
     manifestList: ({ file, snapshotId }) => s.manifestList(file, snapshotId),
     manifestInfo: ({ file, local }) => s.manifestInfo(file, local),

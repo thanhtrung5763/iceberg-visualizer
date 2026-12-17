@@ -26,7 +26,7 @@ if (argv.has('--tests')) {
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
 // One stylesheet: the base styles plus any component styles next to them.
-const css = ['src/webview/style.css', 'src/webview/svg/svg.css'].filter((f) => fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
+const css = ['src/webview/style.css', 'src/webview/svg/svg.css', 'src/webview/graph/graph.css'].filter((f) => fs.existsSync(path.join(root, f))).map((f) => fs.readFileSync(path.join(root, f), 'utf8'));
 fs.writeFileSync(path.join(root, 'dist/webview.css'), css.join('\n'));
 
 if (argv.has('--watch')) {

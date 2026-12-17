@@ -23,14 +23,15 @@ switches to it, or offers to if you are looking at an older version.
 |---|---|
 | **Overview** | Location, UUID, format version, current totals, branches and tags with retention, properties, metadata history, Puffin statistics (NDV per column), and health hints |
 | **Snapshots** | History graph with one lane per branch, coloured by operation, with tag and branch labels and dimmed unreachable snapshots. Spacing is by order or by commit time; zoom with Ctrl/⌘+wheel. Below it, a table of every snapshot and the selected snapshot's summary. Shift-click a second snapshot to compare. |
-| **Tree** | Metadata file → snapshot → manifest list → manifests → files, read only when a node opens. Shows each manifest's partition summary and Avro header. Any manifest or manifest list opens as decoded JSON. |
+| **Tree** | Every metadata version → snapshots, branches and tags, schemas, specs and statistics files → manifest list → manifests → files, each read only when its node opens. Selecting a version or snapshot drives every other view, and a selection made elsewhere is revealed here. Filter, keyboard navigation, and a right-click menu on each node. |
+| **Graph** | A node-link canvas in the style of JSON Crack. *Table* mode draws metadata → snapshots → manifest list → manifests → files as cards that load as you open them. *JSON* mode draws the metadata file, a manifest list or a manifest as written. Pan, zoom, minimap, search, collapse, keyboard navigation, and export to SVG. |
 | **Files** | Every data and delete file of a snapshot in a scrolling table: live files, files changed by the snapshot, or all manifest entries. Filter, sort, and open a file to see its partition values and per-column stats (value, null and NaN counts, sizes, decoded lower and upper bounds). |
 | **Schema** | Field tree for each schema id (nested structs, lists and maps, identifier fields, partition and sort sources, v3 defaults), diffed by field id against another schema: added, dropped, renamed, type promoted, required/optional |
 | **Partitions** | Partition specs and sort orders with resolved source columns. For the selected snapshot: a heatmap of records over the first two partition fields, or bars when there is one field. Click to list the files. |
 | **Charts** | Records, files, size and manifests per snapshot along `main`; records added and removed per commit; data file size histogram against `write.target-file-size-bytes`; largest partitions. Click to select a snapshot or open the matching files. |
 | **Diff** | Two snapshots: files, records, bytes and delete files added and removed, the commits between them, schema changes, per-partition deltas, and the file lists |
 
-Use Ctrl/⌘+1…8 to switch views.
+Use Ctrl/⌘+1…9 to switch views.
 
 ### Health hints
 
