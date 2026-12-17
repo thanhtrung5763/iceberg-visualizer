@@ -32,10 +32,12 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js",
     "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
+    "test:web": "node scripts/build.mjs && node dist-test-vscode/runWebTests.js",
     "fixtures": "uv run --python 3.12 --with 'pyiceberg[sql-sqlite,pyarrow,pyiceberg-core,snappy,zstd]==0.12.0' python scripts/gen-fixtures.py",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js",
     "package": "node scripts/build.mjs --production && vsce package --allow-missing-repository",
-    "fixtures:spark": "JAVA_HOME=$(/usr/libexec/java_home -v 11) uv run --python 3.11 --with pyspark==3.5.6 python scripts/gen-spark-fixtures.py"
+    "fixtures:spark": "JAVA_HOME=$(/usr/libexec/java_home -v 11) uv run --python 3.11 --with pyspark==3.5.6 python scripts/gen-spark-fixtures.py",
+    "bench": "npx esbuild bench/run.ts --bundle --platform=node --format=cjs --outfile=dist-test/bench.js --log-level=warning && node dist-test/bench.js"
   },
   "contributes": {
     "customEditors": [
@@ -130,5 +132,9 @@
   "dependencies": {
     "fflate": "^0.8.4",
     "fzstd": "^0.1.1"
+  },
+  "galleryBanner": {
+    "color": "#0b2545",
+    "theme": "dark"
   }
 }

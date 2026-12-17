@@ -3,6 +3,7 @@ import { formatAgo, formatBytes, formatTime } from '../../core/format';
 import type { Ctx, ViewDef } from '../common';
 import { fmtInt, num, refPill, shortId } from '../common';
 import { badge, el, h, kvTable, link, section } from '../ui';
+import { sourceNamer } from './partitions';
 
 export const overviewView: ViewDef = {
   id: 'overview',
@@ -76,13 +77,17 @@ function build(ctx: Ctx): Node[] {
     log.append(h('tr', '', h('td', 'mono', name), el('td', '', formatTime(e.t))));
   }
 
+  const name = sourceNamer(m);
   const stats = m.statistics.length
-    ? h('div', '', ...m.statistics.map((st) => kvTable([
-      ['Snapshot', link(shortId(st.snapshotId), () => { ctx.select(st.snapshotId); ctx.go('snapshots'); }, st.snapshotId)],
-      ['File', h('span', 'mono', st.path.split('/').pop() ?? st.path)],
-      ['Size', formatBytes(st.fileSizeInBytes)],
-      ['Blobs', st.blobs.map((b) => `${b.type} on field ${b.fields.join(',')}${b.properties.ndv ? ` (ndv ${Number(b.properties.ndv).toLocaleString()})` : ''}`).join('\n')],
-    ])))
+    ? h('div', '', ...m.statistics.map((st) => {
+      const t = el('table', 'grid-table');
+      t.append(h('tr', '', el('th', '', 'Column'), el('th', '', 'Statistic'), el('th', 'num', 'Distinct values (NDV)')));
+      for (const b of st.blobs) t.append(h('tr', '', el('td', '', b.fields.map((f) => name(f).name).join(', ')), el('td', 'mono muted', b.type), el('td', 'num', b.properties.ndv ? Number(b.properties.ndv).toLocaleString() : '—')));
+      const file = st.path.split('/').pop() ?? st.path;
+      return h('div', 'card-block',
+        h('div', 'toolbar-row', el('span', '', 'Snapshot '), link(shortId(st.snapshotId), () => { ctx.select(st.snapshotId); ctx.go('snapshots'); }, st.snapshotId), st.snapshotId === m.currentSnapshotId ? badge('current') : null, el('span', 'spacer'), link(file, () => ctx.openRaw(st.path), `${st.path} (${formatBytes(st.fileSizeInBytes)})`)),
+        t);
+    }))
     : null;
 
   return [

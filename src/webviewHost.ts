@@ -13,7 +13,8 @@ function acquire(folder: vscode.Uri): Entry {
   const key = folder.toString();
   let e = sessions.get(key);
   if (!e) {
-    const session = new TableSession(vscodeSource(folder));
+    const mb = vscode.workspace.getConfiguration('icebergVisualizer').get<number>('cacheMegabytes', 256);
+    const session = new TableSession(vscodeSource(folder), Math.max(16, mb) * 1024 * 1024);
     const listeners = new Set<(e: HostEvent) => void>();
     const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '*'));
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,5 +1,6 @@
 // RPC handlers for one webview. Kept free of `vscode` imports so the browser preview harness
 // (test/preview) serves the exact same API.
+import { readPuffinFooter } from '../core/puffin';
 import type { TableSession } from '../core/session';
 import type { Methods } from '../shared/protocol';
 
@@ -51,6 +52,9 @@ export function createHandlers(s: TableSession, env: HostEnv): Handlers {
       if (name.endsWith('.avro')) {
         const { header, records } = await s.readAvroFile(name);
         await env.openText(avroToJson(header.meta, records), 'json', name);
+      } else if (/\.(stats|puffin)$/.test(name)) {
+        const footer = readPuffinFooter(await s.src.read(name));
+        await env.openText(JSON.stringify(footer, null, 2), 'json', name);
       } else await env.openFile(name);
       return true;
     },

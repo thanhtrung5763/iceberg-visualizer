@@ -7,3 +7,4 @@ dist-test-vscode/
 *.vsix
 .venv/
 .tmp/
+bench/big/

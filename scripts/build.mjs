@@ -19,6 +19,9 @@ if (argv.has('--tests')) {
 } else {
   builds.push({ ...common, entryPoints: [{ in: 'test/vscode/runTests.ts', out: 'runTests' }, { in: 'test/vscode/suite.ts', out: 'suite' }, { in: 'test/preview/server.ts', out: 'server' }],
     outdir: 'dist-test-vscode', platform: 'node', format: 'cjs', target: 'node20', external: ['vscode', '@vscode/test-electron'] });
+  // VS Code for the Web smoke test: a node launcher and a browser (web worker) suite.
+  builds.push({ ...common, entryPoints: [{ in: 'test/web/runWebTests.ts', out: 'runWebTests' }], outdir: 'dist-test-vscode', platform: 'node', format: 'cjs', target: 'node20', external: ['@vscode/test-web'] });
+  builds.push({ ...common, entryPoints: [{ in: 'test/web/suite.ts', out: 'webSuite' }], outdir: 'dist-test-vscode', platform: 'browser', format: 'cjs', target: 'es2022', external: ['vscode'] });
 }
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
