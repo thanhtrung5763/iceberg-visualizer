@@ -1,4 +1,6 @@
 // Virtualised table: rows are fetched in blocks from a source; only visible rows exist in the DOM.
+// Sticky header with sort indicators and resizable columns, zebra rows, hover actions pinned to the
+// right edge, a placeholder (loading / empty / error) and full keyboard support.
 
 export interface Column<T> {
   key: string;
@@ -7,20 +9,29 @@ export interface Column<T> {
   num?: boolean;
   sortable?: boolean;
   title?: string;
+  /** Extra class on the cells of this column. */
+  cls?: string;
   render(row: T): string | Node;
   /** Text for the hover title (defaults to the rendered text). */
   tip?(row: T): string;
 }
 export interface TableSource<T> { total: number; fetch(offset: number, limit: number): Promise<T[]> }
+export interface RowAction { icon: string; title: string; run(): void }
 export interface TableHooks<T> {
   onSelect?(row: T, index: number): void;
   onActivate?(row: T, index: number): void;
   onSort?(key: string): void;
   onContext?(row: T, index: number, x: number, y: number): void;
   onError?(e: Error): void;
+  /** A column was resized by dragging its header edge. */
+  onResize?(key: string, width: number): void;
+  /** Buttons shown at the right edge of a row on hover and on the selected row. */
+  actions?(row: T): RowAction[];
+  /** Keys the table does not handle itself; return true when handled. */
+  onKey?(e: KeyboardEvent, row: T | undefined, index: number): boolean | void;
 }
 
-const ROW_H = 24, HEAD_H = 28, OVERSCAN = 8, BLOCK = 200;
+const ROW_H = 26, HEAD_H = 30, OVERSCAN = 8, BLOCK = 200;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -41,16 +52,21 @@ export class VirtualTable<T> {
   private generation = 0;
   private frame = 0;
   private sort: { key: string; dir: 'asc' | 'desc' } | null = null;
+  private defaults: number[];
   selected = -1;
 
-  constructor(private columns: Column<T>[], private hooks: TableHooks<T> = {}) {
+  constructor(private columns: Column<T>[], private hooks: TableHooks<T> = {}, defaults?: number[]) {
+    this.defaults = defaults ?? columns.map((c) => c.width);
     this.scroller.tabIndex = 0;
+    this.scroller.setAttribute('role', 'grid');
     this.scroller.append(this.header, this.body);
     this.root.append(this.scroller, this.empty);
+    this.empty.hidden = true;
     this.scroller.addEventListener('scroll', () => this.schedule());
     new ResizeObserver(() => this.schedule()).observe(this.scroller);
     this.scroller.addEventListener('keydown', (e) => this.onKey(e));
     this.body.addEventListener('mousedown', (e) => {
+      if ((e.target as HTMLElement).closest('.vact')) return;
       const i = this.hitRow(e);
       if (i < 0) return;
       this.setSelected(i);
@@ -64,16 +80,25 @@ export class VirtualTable<T> {
     this.renderHeader();
   }
 
-  setSource(source: TableSource<T>, opts: { keepPosition?: boolean; emptyText?: string } = {}) {
+  setSource(source: TableSource<T>, opts: { keepPosition?: boolean; emptyText?: string | Node } = {}) {
     this.source = source;
     this.generation++;
     this.blocks.clear();
     this.loading.clear();
     if (!opts.keepPosition) { this.scroller.scrollTop = 0; this.selected = -1; }
     else if (this.selected >= source.total) this.selected = source.total - 1;
-    this.empty.textContent = opts.emptyText ?? 'No rows';
+    const e = opts.emptyText ?? 'No rows';
+    this.empty.replaceChildren(typeof e === 'string' ? el('div', 'muted', e) : e);
     this.empty.hidden = source.total !== 0;
+    this.root.classList.toggle('is-empty', source.total === 0);
     this.schedule();
+  }
+
+  /** Covers the rows with `node` (loading, error); null removes it. */
+  setPlaceholder(node: Node | null) {
+    this.root.classList.toggle('is-placeholder', !!node);
+    if (node) { this.empty.replaceChildren(node); this.empty.hidden = false; this.body.replaceChildren(); this.body.style.height = '0'; }
+    else this.empty.hidden = (this.source?.total ?? 0) !== 0;
   }
 
   setSort(sort: { key: string; dir: 'asc' | 'desc' } | null) { this.sort = sort; this.renderHeader(); }
@@ -82,37 +107,66 @@ export class VirtualTable<T> {
 
   row(i: number): T | undefined { return this.blocks.get(Math.floor(i / BLOCK))?.[i % BLOCK]; }
 
+  /** Rows loaded so far (for scale hints such as size bars). */
+  loadedRows(): T[] { return [...this.blocks.values()].flat(); }
+
   focus() { this.scroller.focus({ preventScroll: true }); }
+
+  /** Re-renders the visible rows (e.g. after a scale used by a renderer changed). */
+  refresh() { this.schedule(); }
 
   private renderHeader() {
     const width = this.columns.reduce((a, c) => a + c.width, 0);
     this.header.style.width = this.body.style.width = `${width}px`;
+    this.header.setAttribute('role', 'row');
     this.header.replaceChildren(...this.columns.map((c, i) => {
-      const h = el('div', `vcell head${c.num ? ' num' : ''}${c.sortable ? ' sortable' : ''}`);
+      const sorted = this.sort?.key === c.key;
+      const h = el('div', `vcell head${c.num ? ' num' : ''}${c.sortable ? ' sortable' : ''}${sorted ? ' sorted' : ''}${c.cls ? ` ${c.cls}` : ''}`);
+      h.setAttribute('role', 'columnheader');
+      if (c.sortable) h.setAttribute('aria-sort', sorted ? (this.sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none');
       h.style.width = `${c.width}px`;
       h.append(el('span', 'head-name', c.label));
-      if (this.sort?.key === c.key) h.append(el('span', 'head-sort', this.sort.dir === 'asc' ? '▲' : '▼'));
+      if (c.sortable) h.append(el('span', 'head-sort', sorted ? (this.sort!.dir === 'asc' ? '▲' : '▼') : '▲'));
       h.title = c.title ?? (c.sortable ? `${c.label}: click to sort` : c.label);
       if (c.sortable) h.addEventListener('click', (e) => { if (!(e.target as HTMLElement).classList.contains('resize')) this.hooks.onSort?.(c.key); });
       const grip = el('div', 'resize');
+      grip.title = 'Drag to resize, double-click to reset';
       grip.addEventListener('mousedown', (e) => {
         e.preventDefault(); e.stopPropagation();
         const x0 = e.clientX, w0 = c.width;
-        const move = (ev: MouseEvent) => { this.columns[i].width = Math.max(40, w0 + ev.clientX - x0); this.renderHeader(); this.schedule(); };
-        const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); };
+        grip.classList.add('active');
+        const move = (ev: MouseEvent) => { this.columns[i].width = Math.max(40, w0 + ev.clientX - x0); this.applyWidths(); };
+        const up = () => {
+          removeEventListener('mousemove', move); removeEventListener('mouseup', up);
+          this.renderHeader(); this.schedule(); this.hooks.onResize?.(c.key, this.columns[i].width);
+        };
         addEventListener('mousemove', move);
         addEventListener('mouseup', up);
+      });
+      grip.addEventListener('click', (e) => e.stopPropagation());
+      grip.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this.columns[i].width = this.defaults[i];
+        this.renderHeader(); this.schedule(); this.hooks.onResize?.(c.key, this.defaults[i]);
       });
       h.append(grip);
       return h;
     }));
   }
 
+  /** Cheap width update while dragging a column edge. */
+  private applyWidths() {
+    const width = this.columns.reduce((a, c) => a + c.width, 0);
+    this.header.style.width = this.body.style.width = `${width}px`;
+    this.columns.forEach((c, i) => { (this.header.children[i] as HTMLElement).style.width = `${c.width}px`; });
+    for (const r of this.body.children) this.columns.forEach((c, i) => { const cell = r.children[i] as HTMLElement | undefined; if (cell) cell.style.width = `${c.width}px`; });
+  }
+
   schedule() { if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.render(); }); }
 
   private render() {
     const src = this.source;
-    if (!src) return;
+    if (!src || this.root.classList.contains('is-placeholder')) return;
     const vh = Math.max(0, this.scroller.clientHeight - HEAD_H);
     this.body.style.height = `${src.total * ROW_H}px`;
     const top = this.scroller.scrollTop;
@@ -120,13 +174,17 @@ export class VirtualTable<T> {
     const last = Math.min(src.total, Math.ceil((top + vh) / ROW_H) + OVERSCAN);
     const frag = document.createDocumentFragment();
     for (let i = first; i < last; i++) {
-      const r = el('div', `vrow${i === this.selected ? ' selected' : ''}`);
+      const r = el('div', `vrow${i % 2 ? ' odd' : ''}${i === this.selected ? ' selected' : ''}`);
       r.style.transform = `translateY(${i * ROW_H}px)`;
       r.dataset.row = String(i);
+      r.setAttribute('role', 'row');
+      r.setAttribute('aria-rowindex', String(i + 2));
+      if (i === this.selected) r.setAttribute('aria-selected', 'true');
       const data = this.row(i);
       if (!data) this.ensure(Math.floor(i / BLOCK));
       for (const c of this.columns) {
-        const cell = el('div', `vcell${c.num ? ' num' : ''}`);
+        const cell = el('div', `vcell${c.num ? ' num' : ''}${c.cls ? ` ${c.cls}` : ''}`);
+        cell.setAttribute('role', 'gridcell');
         cell.style.width = `${c.width}px`;
         if (data) {
           const v = c.render(data);
@@ -135,6 +193,19 @@ export class VirtualTable<T> {
           if (tip) cell.title = tip;
         } else cell.classList.add('loading');
         r.append(cell);
+      }
+      const acts = data ? this.hooks.actions?.(data) : undefined;
+      if (acts?.length) {
+        const bar = el('div', 'vacts');
+        for (const a of acts) {
+          const b = el('button', 'vact', a.icon);
+          b.title = a.title;
+          b.tabIndex = -1;
+          b.addEventListener('mousedown', (e) => e.stopPropagation());
+          b.addEventListener('click', (e) => { e.stopPropagation(); a.run(); });
+          bar.append(b);
+        }
+        r.append(h('div', 'vacts-pin', bar));
       }
       frag.append(r);
     }
@@ -184,5 +255,12 @@ export class VirtualTable<T> {
     else if (e.key === 'Home') { this.setSelected(0, true); e.preventDefault(); }
     else if (e.key === 'End') { this.setSelected(this.total - 1, true); e.preventDefault(); }
     else if (e.key === 'Enter') { const r = this.row(this.selected); if (r) this.hooks.onActivate?.(r, this.selected); }
+    else if (e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) {
+      const r = this.row(this.selected);
+      const rowEl = this.body.querySelector<HTMLElement>(`.vrow[data-row="${this.selected}"]`);
+      if (r && rowEl && this.hooks.onContext) { e.preventDefault(); const b = rowEl.getBoundingClientRect(); const s = this.scroller.getBoundingClientRect(); this.hooks.onContext(r, this.selected, s.left + 40, b.bottom); }
+    } else if (this.hooks.onKey?.(e, this.row(this.selected), this.selected)) e.preventDefault();
   }
 }
+
+function h(tag: 'div', cls: string, ...kids: Node[]) { const e = el(tag, cls); e.append(...kids); return e; }

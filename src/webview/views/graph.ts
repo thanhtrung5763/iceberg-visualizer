@@ -8,7 +8,7 @@ import { fmtInt, opColor, reachable, refsBySnapshot, shortId } from '../common';
 import { GraphView, type GNode, type GRow } from '../graph/graph';
 import { jsonToGraph } from '../graph/json';
 import { call } from '../rpc';
-import { el, h, kvTable, link } from '../ui';
+import { el, h, kvTable, link, searchBox, toolButton } from '../ui';
 import { baseName, showFileDetail } from './fileDetail';
 import { snapshotDetail } from './snapshots';
 import { manifestDetail } from './tree';
@@ -169,22 +169,23 @@ export const graphView: ViewDef = {
     verSel.title = 'Metadata version to draw';
     const snapSel = el('select', 'graph-snapshot');
     snapSel.title = 'Snapshot to draw: all, or one with its manifests opened';
-    const search = el('input', 'filter graph-search');
-    search.placeholder = 'Search nodes  ( / )';
-    const count = el('span', 'muted small graph-count');
-    const btn = (label: string, title: string, f: () => void) => { const b = el('button', 'icon-btn', label); b.title = title; b.addEventListener('click', f); return b; };
+    const sb = searchBox('Search nodes  ( / )');
+    const search = sb.input;
+    search.classList.add('graph-search');
+    const count = sb.count;
+    const btn = (label: string, title: string, f: () => void) => toolButton(label, title, f, 'icon-btn');
     const panelBtn = btn('◨', 'Show or hide the details panel', () => { cur.saveViewState('graph', { panel: !(st().panel ?? true) }); applyPanel(); });
     const canvas = el('div', 'graph-canvas');
     const detail = el('div', 'graph-detail');
     root.append(
       h('div', 'toolbar-row graph-toolbar',
-        h('div', 'seg', modeTable, modeJson),
+        h('div', 'tseg', modeTable, modeJson),
         h('label', 'graph-pick', el('span', 'muted small', 'Metadata'), verSel),
         h('label', 'graph-pick', el('span', 'muted small', 'Snapshot'), snapSel),
         h('label', 'graph-pick graph-file-pick', el('span', 'muted small', 'File'), fileSel),
         el('span', 'spacer'), panelBtn),
       h('div', 'toolbar-row graph-toolbar',
-        search, count,
+        sb.wrap, count,
         btn('↑', 'Previous match (Shift+Enter)', () => graph.prevMatch()), btn('↓', 'Next match (Enter)', () => graph.nextMatch()),
         el('span', 'spacer'),
         btn('−', 'Zoom out', () => graph.zoomBy(1 / 1.25)), btn('+', 'Zoom in', () => graph.zoomBy(1.25)), btn('⤢', 'Fit to view (F)', () => graph.fit()),
@@ -345,6 +346,7 @@ export const graphView: ViewDef = {
     const render = async () => {
       const mode = st().mode ?? 'table';
       modeTable.classList.toggle('on', mode === 'table');
+      root.classList.toggle('mode-json', mode === 'json');
       modeJson.classList.toggle('on', mode === 'json');
       (fileSel.parentElement as HTMLElement).hidden = mode !== 'json';
       placeholder();

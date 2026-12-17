@@ -1,0 +1,45 @@
+/* ---- charts (views/charts.ts) ---- */
+.ch-toolbar { gap: 12px; margin-bottom: 12px; }
+.ch-title { font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.ch-ref { display: inline-block; padding: 0 7px; border-radius: 8px; font-size: 12px; line-height: 18px; font-weight: 500; background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 25%, transparent); }
+.ch-field { display: inline-flex; align-items: center; gap: 6px; }
+
+.ch .ch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: 14px; margin-bottom: 14px; }
+.ch .ch-grid[hidden] { display: none; }
+.ch .ch-grid.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); }
+.ch .ch-grid > .tcard { margin-bottom: 0; }
+.ch-card { display: flex; flex-direction: column; padding-bottom: 8px; }
+.ch-card .tcard-head { margin-bottom: 4px; min-height: 18px; }
+.ch-actions { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: var(--muted); }
+.ch-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.ch-swatch { width: 9px; height: 9px; border-radius: 2px; }
+
+.ch-summary { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; min-height: 26px; }
+.ch-value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.ch-summary.warn .ch-value { color: var(--warn); }
+.ch-context { font-size: 12px; }
+.ch-delta { font-size: 11.5px; font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 8px; line-height: 17px; background: var(--faint); }
+.ch-delta.up { color: var(--vscode-charts-green, #89d185); }
+.ch-delta.down { color: var(--vscode-charts-red, #f14c4c); }
+.ch-delta.up.bad { color: var(--vscode-charts-orange, #d18616); }
+.ch-delta.up.good, .ch-delta.down.good { background: color-mix(in srgb, currentColor 12%, transparent); }
+.ch-delta.down.bad { background: color-mix(in srgb, currentColor 12%, transparent); }
+.ch-explain { margin: 1px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ch-host { height: 210px; min-height: 0; }
+.ch-host .ivz-chart { height: 100%; }
+.ch-single .ivz-legend { display: none !important; }
+.ch-wide .ch-host { height: 230px; }
+.ch-tall .ch-host { height: 310px; }
+.ch-host > .tskeleton { padding-top: 10px; }
+.ch-host > .tempty { padding: 50px 12px; }
+.ch-none { height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ch-none-ico { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; font-weight: 700;
+  color: var(--vscode-charts-green, #89d185); background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 16%, transparent); }
+.ch-error { height: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; }
+
+.ch-section { display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; padding-top: 12px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+.ch-section-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.ch-section-hint { margin-left: auto; }
+.ch-few .tcard { margin-bottom: 14px; }
+.ch-few .tstats { max-width: 640px; margin: 0 auto 10px; }

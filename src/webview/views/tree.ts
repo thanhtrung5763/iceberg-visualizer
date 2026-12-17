@@ -8,7 +8,7 @@ import type { FileRow, ManifestFile, Snapshot, TableMetadata, VersionInfo } from
 import type { Ctx, ViewDef } from '../common';
 import { fmtInt, opBadge, opColor, reachable, refPill, refsBySnapshot, shortId } from '../common';
 import { call } from '../rpc';
-import { badge, contextMenu, el, h, kvTable, link, section, type MenuItem } from '../ui';
+import { badge, contextMenu, el, h, kvTable, link, section, statCards, type MenuItem } from '../ui';
 import { baseName, contentBadge, showFileDetail, statusBadge } from './fileDetail';
 import { sourceNamer } from './partitions';
 import { snapshotDetail } from './snapshots';
@@ -290,7 +290,9 @@ export const treeView: ViewDef = {
         link('Focus in Graph', () => toGraph(m.file, { mode: 'table', focus: s.id })),
         link('List live files', () => inVersion(m.file, () => { cur.select(s.id); cur.saveViewState('files', { status: 'live', manifest: undefined }); cur.go('files'); })),
         link('Copy id', () => copy(s.id, 'Snapshot id copied')));
-      detail.replaceChildren(...[bar, acts, ...snapshotDetail(metaCtx(m, s))].filter((x): x is HTMLElement => !!x));
+      // The snapshot detail starts with its own header; the quick links go right under it.
+      const [headEl, ...rest] = snapshotDetail(metaCtx(m, s));
+      detail.replaceChildren(...[bar, headEl, acts, ...rest].filter((x): x is HTMLElement => !!x));
     };
 
     const listDetail = (m: TableMetadata, s: Snapshot, list: ManifestFile[] | null) => {
@@ -608,11 +610,6 @@ const shortVersion = (file: string) => {
   const m = /^(\d+)-([0-9a-f]{8})/.exec(file);
   return m ? `${m[1]}-${m[2]}…` : file;
 };
-
-function statCards(items: [string, string | number | null | undefined][]) {
-  return h('div', 'tstats', ...items.filter(([, v]) => v !== undefined && v !== null).map(([k, v]) =>
-    h('div', 'tstat', el('div', 'tstat-v', typeof v === 'number' || /^\d+$/.test(String(v)) ? fmtInt(Number(v)) : String(v)), el('div', 'tstat-k', k))));
-}
 
 export async function manifestDetail(host: HTMLElement, ctx: Ctx, m: ManifestFile, opts: { graph?: () => void } = {}) {
   const del = m.content === 'deletes';

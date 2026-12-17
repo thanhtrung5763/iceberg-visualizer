@@ -3,7 +3,8 @@ import type { Hint, TableMetadata, VersionInfo } from '../shared/model';
 import type { InitResult } from '../shared/protocol';
 import type { Ctx, ViewDef, ViewInstance } from './common';
 import { call, onEvent, vscode } from './rpc';
-import { el, h } from './ui';
+import { el, h, kindIcon } from './ui';
+import { opColor, shortId } from './common';
 import { overviewView } from './views/overview';
 import { partitionsView } from './views/partitions';
 import { schemaView } from './views/schema';
@@ -15,6 +16,8 @@ import { treeView } from './views/tree';
 import { graphView } from './views/graph';
 
 const VIEWS: ViewDef[] = [overviewView, snapshotsView, treeView, graphView, filesView, schemaView, partitionsView, chartsView, diffView];
+const TAB_ICONS: Record<string, string> = { overview: '◧', snapshots: '◉', tree: '☰', graph: '⊚', files: '▤', schema: '{}', partitions: '▦', charts: '▁▃▅', diff: '±' };
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
 interface Saved { view?: string; file?: string | null; followLatest?: boolean; selected?: string | null; compare?: string | null; viewStates?: Record<string, object> }
 
@@ -35,6 +38,10 @@ class App {
 
   readonly root = el('div', 'app');
   readonly title = el('span', 'app-title');
+  readonly titlePath = el('span', 'app-path muted');
+  readonly versionState = el('span', 'version-state');
+  readonly toLatest = el('button', 'tbtn small', 'Go to current');
+  readonly snapChip = el('button', 'snap-chip');
   readonly versionSelect = el('select', 'version-select');
   readonly banner = el('div', 'banner');
   readonly tabs = el('nav', 'tabs');
@@ -50,11 +57,20 @@ class App {
     reload.addEventListener('click', () => void this.reloadFolder());
     this.banner.hidden = true;
     this.progressEl.hidden = true;
-    this.root.append(this.progressEl, h('header', 'topbar', this.title, el('span', 'spacer'), el('label', 'muted', 'Version'), this.versionSelect, reload), this.banner, this.tabs, this.content, this.toasts);
+    this.toLatest.addEventListener('click', () => { if (this.latest) void this.setVersion(this.latest, true); });
+    this.toLatest.title = 'Show the version the folder considers current';
+    this.snapChip.addEventListener('click', () => this.go('snapshots'));
+    this.root.append(this.progressEl,
+      h('header', 'topbar', kindIcon('version', '▦'), h('span', 'app-titles', this.title, this.titlePath), el('span', 'spacer'),
+        this.versionState, this.toLatest, h('label', 'version-pick', el('span', 'muted small', 'Version'), this.versionSelect), reload),
+      this.banner, h('div', 'tabbar', this.tabs, this.snapChip), this.content, this.toasts);
     document.getElementById('app')!.append(this.root);
     for (const v of VIEWS) {
-      const b = el('button', 'tab', v.label);
+      const i = VIEWS.indexOf(v) + 1;
+      const b = h('button', 'tab', el('span', 'tab-icon', TAB_ICONS[v.id] ?? '•'), el('span', '', v.label));
       b.dataset.view = v.id;
+      b.title = `${v.label}  (${IS_MAC ? '⌘' : 'Ctrl+'}${i})`;
+      b.setAttribute('role', 'tab');
       b.addEventListener('click', () => this.go(v.id));
       this.tabs.append(b);
     }
@@ -74,7 +90,11 @@ class App {
   async start() {
     try {
       this.info = await call('init');
-      this.title.textContent = this.info.label;
+      const parts = this.info.label.split('/').filter(Boolean);
+      const table = parts[parts.length - 1] === 'metadata' && parts.length > 1 ? parts[parts.length - 2] : parts[parts.length - 1] ?? this.info.label;
+      this.title.textContent = table;
+      this.titlePath.textContent = this.info.label;
+      this.titlePath.title = this.info.label;
       this.versions = this.info.versions;
       this.latest = this.info.current;
       if (!this.versions.length) { this.content.replaceChildren(el('div', 'empty', 'No *.metadata.json files in this folder.')); return; }
@@ -181,8 +201,29 @@ class App {
     };
   }
 
+  /** Version status and selected-snapshot chip in the bars. */
+  chrome() {
+    const idx = this.versions.findIndex((v) => v.file === this.file);
+    const latestIdx = this.versions.findIndex((v) => v.file === this.latest);
+    const behind = latestIdx >= 0 && idx >= 0 ? latestIdx - idx : 0;
+    const isLatest = this.file === this.latest;
+    this.versionState.className = `version-state ${isLatest ? 'ok' : 'old'}`;
+    this.versionState.textContent = isLatest ? 'current' : behind > 0 ? `${behind} version${behind === 1 ? '' : 's'} behind` : 'not current';
+    this.toLatest.hidden = isLatest || !this.latest;
+    const s = this.meta?.snapshots.find((x) => x.id === this.selected);
+    const c = this.meta?.snapshots.find((x) => x.id === this.compare);
+    this.snapChip.hidden = !s;
+    if (s) {
+      this.snapChip.replaceChildren(el('span', 'muted small', 'Snapshot'), kindIcon('snapshot', 'S', opColor(s.operation)), el('span', 'mono', shortId(s.id)), el('span', 'muted small', s.operation),
+        ...(c ? [el('span', 'muted', '↔'), kindIcon('snapshot', 'S', opColor(c.operation)), el('span', 'mono', shortId(c.id))] : []),
+        s.id === this.meta!.currentSnapshotId ? el('span', 'badge', 'current') : el('span'));
+      this.snapChip.title = `Selected snapshot ${s.id}${c ? ` compared with ${c.id}` : ''}: every tab shows it. Click to open Snapshots.`;
+    }
+  }
+
   render(versionChanged = false) {
     if (!this.meta) return;
+    this.chrome();
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.tab')) b.classList.toggle('active', b.dataset.view === this.view);
     const def = VIEWS.find((v) => v.id === this.view) ?? VIEWS[0];
     const ctx = this.ctx();

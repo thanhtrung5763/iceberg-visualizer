@@ -1,0 +1,122 @@
+/* ---- diff view (views/diff.ts) ---- */
+.diff-view { max-width: 1600px; }
+.diff-view .tcard { margin-bottom: 12px; }
+.diff-view .diff-empty { padding-top: 30px; }
+.diff-view .diff-empty .center, .diff-view .center { text-align: center; }
+.diff-view .diff-error { display: flex; align-items: center; gap: 12px; }
+
+/* header: A → B */
+.diff-view .diff-head { display: grid; grid-template-columns: minmax(0, 460px) auto minmax(0, 460px) 1fr auto; align-items: center; gap: 10px 14px; padding: 12px 14px; }
+.diff-view .diff-side { min-width: 0; }
+.diff-view .diff-side-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; margin-bottom: 5px; }
+.diff-view .side-a .diff-side-label::before, .diff-view .side-b .diff-side-label::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; vertical-align: 0; }
+.diff-view .side-a .diff-side-label::before { border: 1.5px dashed var(--vscode-charts-orange, #d18616); }
+.diff-view .side-b .diff-side-label::before { border: 1.5px solid var(--vscode-focusBorder); }
+.diff-view .diff-side-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.diff-view .diff-side-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; flex: 1; }
+.diff-view .diff-pick { width: 100%; max-width: 440px; font-family: var(--mono); font-size: 12px; padding: 3px 6px; }
+.diff-view .diff-side-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; min-width: 0; }
+.diff-view .diff-side-meta .ref, .diff-view .diff-side-meta .badge { margin: 0; }
+.diff-view .diff-arrow { display: flex; align-items: center; gap: 6px; padding-top: 16px; }
+.diff-view .diff-arrow-line { width: 16px; height: 1px; background: var(--border); }
+.diff-view .diff-arrow-line:last-child { position: relative; }
+.diff-view .diff-arrow-line:last-child::after { content: ''; position: absolute; right: -1px; top: -3px; border-left: 5px solid var(--border); border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
+.diff-view .diff-swap { font-size: 14px; padding: 3px 9px; border-radius: 50%; width: 32px; height: 32px; }
+.diff-view .diff-head-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-top: 16px; }
+.diff-view .diff-head-acts .tbtn { font-size: 12px; padding: 2px 9px; }
+.diff-view .diff-hint { white-space: nowrap; }
+.diff-view .badge.cur { background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 25%, transparent); color: inherit; }
+
+/* stat cards */
+.diff-view .diff-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 12px; }
+.diff-view .diff-stats .tstat { padding: 10px 12px; border-radius: 8px; }
+.diff-view .diff-stats .tstat-v { font-size: 19px; }
+.diff-view .diff-stats .tstat-v .dpair { gap: 8px; }
+.diff-view .diff-stats .tstat-sub { margin-top: 3px; font-variant-numeric: tabular-nums; }
+.diff-view .diff-stats .tstat-sub .dpair { justify-content: flex-start; font-family: var(--mono); font-size: 11px; }
+.diff-view .diff-stats .tskeleton .tskel-row { height: 18px; padding-right: 10%; }
+
+/* commits timeline */
+.diff-view .diff-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+.diff-view .diff-row > .tcard { margin-bottom: 12px; }
+@media (max-width: 1100px) { .diff-view .diff-row { grid-template-columns: minmax(0, 1fr); gap: 0; } }
+.diff-view .diff-note { margin: -2px 0 8px; }
+.diff-view .tl-lane { display: flex; align-items: center; gap: 8px; }
+.diff-view .tl-lane + .tl-lane { margin-top: 4px; }
+.diff-view .tl-lane-label { width: 36px; flex: none; font-size: 11px; text-align: right; }
+.diff-view .tl-track { display: flex; align-items: flex-start; overflow-x: auto; padding: 2px 2px 6px; min-width: 0; scrollbar-width: thin; }
+.diff-view .tl-node { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 74px; padding: 4px 6px; border: none; border-radius: 6px; background: transparent; color: var(--vscode-foreground); font-size: 11.5px; }
+.diff-view .tl-node:hover { background: var(--faint) !important; }
+.diff-view .tl-node::before { content: ''; position: absolute; top: 13px; left: 0; right: 0; height: 2px; background: color-mix(in srgb, var(--vscode-foreground) 22%, transparent); }
+.diff-view .tl-node:first-child::before { left: 50%; }
+.diff-view .tl-node:last-child::before { right: 50%; }
+.diff-view .tl-node:only-child::before { display: none; }
+.diff-view .tl-dot-wrap { position: relative; z-index: 1; height: 20px; display: flex; align-items: center; }
+.diff-view .tl-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--op); border: 2px solid var(--vscode-editorWidget-background, var(--vscode-editor-background)); box-sizing: content-box; }
+.diff-view .tl-node.start .tl-dot { background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-color: var(--op); }
+.diff-view .tl-node.is-a .tl-dot { box-shadow: 0 0 0 2px var(--vscode-charts-orange, #d18616); }
+.diff-view .tl-node.is-b .tl-dot { box-shadow: 0 0 0 2px var(--vscode-focusBorder); }
+.diff-view .tl-label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.diff-view .tl-tag { font-size: 9.5px; font-weight: 700; padding: 0 4px; border-radius: 3px; line-height: 14px; }
+.diff-view .tl-tag.tag-a { background: color-mix(in srgb, var(--vscode-charts-orange, #d18616) 30%, transparent); }
+.diff-view .tl-tag.tag-b { background: color-mix(in srgb, var(--vscode-focusBorder) 40%, transparent); }
+.diff-view .tl-seq { font-size: 10.5px; font-family: var(--mono); }
+.diff-view .tl-delta { font-family: var(--mono); font-size: 10.5px; white-space: nowrap; }
+.diff-view .tl-gap { align-self: center; padding: 0 10px; white-space: nowrap; font-size: 11px; }
+
+/* schema changes */
+.diff-view .schema-changes { display: flex; flex-direction: column; max-height: 220px; overflow: auto; }
+.diff-view .sc-row { display: grid; grid-template-columns: auto minmax(0, auto) auto minmax(0, 1fr); align-items: center; gap: 8px; min-height: 26px; padding: 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--border) 35%, transparent); font-size: 12px; }
+.diff-view .sc-row:last-child { border-bottom: none; }
+.diff-view .sc-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-view .sc-kind { font-size: 11px; }
+.diff-view .sc-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.diff-view .sc-removed .sc-path { text-decoration: line-through; opacity: .8; }
+
+/* partitions and files tables */
+.diff-view .tcard-head { flex-wrap: wrap; row-gap: 6px; }
+.diff-view .tcard-head .tsearch .filter { width: 240px; }
+.diff-view .diff-parts, .diff-view .diff-files { max-height: 460px; overflow: auto; border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 6px; background: var(--vscode-editor-background); }
+.diff-view .diff-grid { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.diff-view .diff-grid th { position: sticky; top: 0; z-index: 1; height: 26px; padding: 0 10px; text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+  background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.diff-view .diff-grid td { height: 27px; padding: 0 10px; white-space: nowrap; border-bottom: 1px solid color-mix(in srgb, var(--border) 35%, transparent); font-size: 12px; }
+.diff-view .diff-grid tbody tr:last-child td { border-bottom: none; }
+.diff-view .diff-grid .num { text-align: right; }
+.diff-view .diff-grid td.num { font-family: var(--mono); font-size: 11.5px; }
+.diff-view .diff-grid tbody tr:hover td { background: var(--vscode-list-hoverBackground); }
+.diff-view .diff-parts tbody tr { cursor: pointer; }
+.diff-view .c-part { max-width: 0; width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.diff-view .diff-grid th.c-bars { text-align: center; }
+.diff-view .c-bars { width: 22%; min-width: 140px; }
+.diff-view .dbar { display: flex; align-items: center; height: 12px; }
+.diff-view .dbar-l, .diff-view .dbar-r { flex: 1; display: flex; height: 100%; }
+.diff-view .dbar-l { justify-content: flex-end; border-right: 1px solid color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
+.diff-view .dbar-fill { display: block; height: 100%; min-width: 0; }
+.diff-view .dbar-l .dbar-fill { background: color-mix(in srgb, var(--vscode-charts-red, #f14c4c) 60%, transparent); border-radius: 2px 0 0 2px; }
+.diff-view .dbar-r .dbar-fill { background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 60%, transparent); border-radius: 0 2px 2px 0; }
+
+.diff-view .diff-grid.files .c-file { max-width: 560px; }
+.diff-view .c-file-in { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.diff-view .c-file-in .content { flex: none; }
+.diff-view .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diff-view .c-ppart { max-width: 340px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+.diff-view .diff-grid .c-acts { width: 1%; padding: 0 4px; }
+.diff-view .diff-grid .tacts { display: inline-flex; }
+.diff-view .diff-grid tbody tr:hover .tacts { opacity: 1; }
+.diff-view .diff-grid .bar-cell { position: relative; min-width: 90px; }
+.diff-view .diff-grid .bar-cell::before { content: ''; position: absolute; right: 10px; top: 50%; height: 14px; transform: translateY(-50%); width: calc(100% - 20px); border-radius: 2px;
+  background: linear-gradient(to left, color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 20%, transparent) var(--bar, 0%), transparent var(--bar, 0%)); }
+.diff-view .diff-grid .bar-text { position: relative; }
+.diff-view .seg-add.on { background: color-mix(in srgb, var(--vscode-charts-green, #89d185) 30%, transparent) !important; color: var(--vscode-foreground) !important; }
+.diff-view .seg-rem.on { background: color-mix(in srgb, var(--vscode-charts-red, #f14c4c) 30%, transparent) !important; color: var(--vscode-foreground) !important; }
+.diff-view .diff-more { padding: 6px 10px; }
+.diff-view .diff-none { padding: 16px; text-align: center; }
+
+@media (max-width: 900px) {
+  .diff-view .diff-head { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .diff-view .diff-head-gap { display: none; }
+  .diff-view .diff-head-acts { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; padding-top: 0; }
+  .diff-view .c-ppart, .diff-view .diff-grid.files .c-size { display: none; }
+  .diff-view .c-bars { min-width: 90px; }
+}
