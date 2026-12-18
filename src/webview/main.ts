@@ -194,6 +194,10 @@ class App {
       select: (id, additive) => this.select(id, additive),
       setVersion: (f) => void this.setVersion(f, true),
       go: (v, o) => this.go(v, o),
+      openAvro: (p) => void call('openInAvroViewer', { path: p }).then(
+        (ok) => { if (!ok) this.toast(`${p.split('/').pop()} is not in this folder`, true); },
+        (e: Error) => this.toast(`Could not open ${p.split('/').pop()}: ${e.message}`, true),
+      ),
       openRaw: (p) => void call('openRaw', { path: p }).then(
         (ok) => { if (!ok) this.toast(`${p.split('/').pop()} is not in this folder`, true); },
         (e: Error) => this.toast(`Could not open ${p.split('/').pop()}: ${e.message}`, true),

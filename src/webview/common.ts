@@ -16,6 +16,8 @@ export interface Ctx {
   setVersion(file: string): void;
   go(view: string, opts?: Record<string, unknown>): void;
   openRaw(path: string): void;
+  /** Opens a manifest or manifest list in the Avro viewer. */
+  openAvro(path: string): void;
   toast(message: string, error?: boolean): void;
   /** Per-view state that survives re-renders and reloads. */
   viewState<T extends object>(view: string): T;

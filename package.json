@@ -1,7 +1,7 @@
 {
   "name": "iceberg-visualizer",
   "displayName": "Iceberg Visualizer",
-  "description": "Explore Apache Iceberg tables from their metadata folder: snapshots, schema and partition evolution, manifests, data files and column stats.",
+  "description": "Explore Apache Iceberg tables from their metadata folder (snapshots, schema and partition evolution, manifests, files, stats), and view any Avro file as a searchable, sortable table.",
   "version": "0.1.0",
   "private": true,
   "publisher": "iceberg-visualizer-dev",
@@ -21,7 +21,9 @@
     "metadata",
     "snapshot",
     "manifest",
-    "avro"
+    "avro",
+    "avro viewer",
+    "data viewer"
   ],
   "main": "./dist/extension.js",
   "browser": "./dist/web/extension.js",
@@ -85,6 +87,11 @@
         "title": "Open in Iceberg Visualizer",
         "category": "Iceberg",
         "icon": "$(graph)"
+      },
+      {
+        "command": "icebergVisualizer.openAvro",
+        "title": "Open in Avro Viewer",
+        "category": "Avro"
       }
     ],
     "menus": {
@@ -98,6 +105,11 @@
           "command": "icebergVisualizer.openFromExplorer",
           "when": "!explorerResourceIsFolder && resourceFilename =~ /\\.metadata\\.json(\\.gz)?$|^version-hint\\.text$/",
           "group": "navigation@90"
+        },
+        {
+          "command": "icebergVisualizer.openAvro",
+          "when": "resourceExtname == .avro",
+          "group": "navigation@91"
         }
       ],
       "editor/title": [
@@ -114,6 +126,10 @@
         },
         {
           "command": "icebergVisualizer.openFromEditor",
+          "when": "false"
+        },
+        {
+          "command": "icebergVisualizer.openAvro",
           "when": "false"
         }
       ]
@@ -132,6 +148,12 @@
           "default": 512,
           "minimum": 16,
           "description": "Avro files that are not on the local disk (remote and virtual file systems, VS Code for the Web) are read whole into memory, up to this size."
+        },
+        "icebergVisualizer.avro.cacheMegabytes": {
+          "type": "number",
+          "default": 128,
+          "minimum": 16,
+          "description": "Memory used to keep decoded Avro blocks per open file (scrolling back is instant while they fit)."
         }
       }
     }

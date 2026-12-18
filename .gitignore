@@ -8,3 +8,5 @@ dist-test-vscode/
 .venv/
 .tmp/
 bench/big/
+bench/*.avro
+bench/*.js

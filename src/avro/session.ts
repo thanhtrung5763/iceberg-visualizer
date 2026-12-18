@@ -51,8 +51,8 @@ export class AvroSession {
     this.queryColumns = this.columns.map((c) => ({ name: c.name, kind: c.kind, unit: unitOf(c.schema, named) }));
   }
 
-  static async open(src: ByteSource, env: AvroEnv, ranged: boolean): Promise<AvroSession> {
-    const file = await AvroFile.open(src, { onProgress: (d, t) => env.progress('Indexing blocks', d, t) });
+  static async open(src: ByteSource, env: AvroEnv, ranged: boolean, cacheBytes?: number): Promise<AvroSession> {
+    const file = await AvroFile.open(src, { cacheBytes, onProgress: (d, t) => env.progress('Indexing blocks', d, t) });
     return new AvroSession(file, env, ranged);
   }
 

@@ -64,6 +64,15 @@ describe('AvroFile', () => {
     assert.ok(stats.reads < 20, `opened with ${stats.reads} reads`);
   });
 
+  it('names an unsupported codec when opening', async () => {
+    // A minimal header written by hand: schema "long", codec bzip2, no blocks.
+    const enc = new TextEncoder();
+    const zz = (n: number) => { const out: number[] = []; let v = n * 2; while (v > 127) { out.push((v & 127) | 128); v >>>= 7; } out.push(v); return out; };
+    const kv = (k: string, v: string) => [...zz(k.length), ...enc.encode(k), ...zz(enc.encode(v).length), ...enc.encode(v)];
+    const head = [0x4f, 0x62, 0x6a, 0x01, ...zz(2), ...kv('avro.schema', '"long"'), ...kv('avro.codec', 'bzip2'), 0, ...new Array(16).fill(7)];
+    await assert.rejects(AvroFile.open(memoryByteSource(new Uint8Array(head))), /bzip2 codec/);
+  });
+
   it('rejects bad files with clear errors', async () => {
     await assert.rejects(AvroFile.open(memoryByteSource(new TextEncoder().encode('{"not":"avro"}'))), /bad magic/);
     const f = icebergAvro()[0];

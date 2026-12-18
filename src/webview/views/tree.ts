@@ -301,7 +301,7 @@ export const treeView: ViewDef = {
       const data = list?.filter((x) => x.content === 'data') ?? [], dels = list?.filter((x) => x.content === 'deletes') ?? [];
       detail.replaceChildren(
         headerOf('list', path ? baseName(path) : 'Inline manifests (v1)'),
-        path ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(path)), link('Draw in Graph', () => toGraph(m.file, { mode: 'json', jsonPath: path })), link('Copy path', () => copy(path))) : '',
+        path ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(path)), link('Open in Avro Viewer', () => cur.openAvro(path)), link('Draw in Graph', () => toGraph(m.file, { mode: 'json', jsonPath: path })), link('Copy path', () => copy(path))) : '',
         list ? statCards([['Manifests', list.length], ['Data manifests', data.length], ['Delete manifests', dels.length], ['Files', files(list)]]) : el('div', 'muted', 'Open the node to read the manifest list.'),
         kvTable([['Path', path ? h('span', 'mono selectable', path) : 'listed in the metadata file (format v1)'], ['Snapshot', h('span', 'mono', s.id)],
           ['Missing manifests', list ? String(list.filter((x) => !x.local).length) : undefined]]),
@@ -372,7 +372,7 @@ export const treeView: ViewDef = {
           select: () => void manifestDetail(detail, metaCtx(m, s), mf, { graph: () => toGraph(m.file, { mode: 'json', jsonPath: mf.path }) }),
           load: (n) => loadEntries(n, m, s, mf),
           actions: mf.local ? [{ icon: '{ }', title: 'Show decoded contents', run: () => cur.openRaw(mf.path) }, { icon: '⊚', title: 'Draw in Graph', run: () => toGraph(m.file, { mode: 'json', jsonPath: mf.path }) }] : [],
-          menu: () => [{ label: 'Show decoded contents', action: () => cur.openRaw(mf.path), disabled: !mf.local }, { label: 'Draw in Graph', action: () => toGraph(m.file, { mode: 'json', jsonPath: mf.path }), disabled: !mf.local },
+          menu: () => [{ label: 'Show decoded contents', action: () => cur.openRaw(mf.path), disabled: !mf.local }, { label: 'Open in Avro Viewer', action: () => cur.openAvro(mf.path), disabled: !mf.local }, { label: 'Draw in Graph', action: () => toGraph(m.file, { mode: 'json', jsonPath: mf.path }), disabled: !mf.local },
             { label: 'Copy path', action: () => copy(mf.path, 'Path copied') }, '-',
             { label: 'List these files in Files', disabled: !mf.local, action: () => inVersion(m.file, () => { cur.select(s.id); cur.saveViewState('files', { manifest: mf.local, status: 'all' }); cur.go('files'); }) }],
         }, `m:${m.file}:${s.id}:${mf.local ?? mf.path}`);
@@ -394,7 +394,7 @@ export const treeView: ViewDef = {
             select: () => listDetail(m, s, listCache.get(`${m.file}:${s.id}`) ?? null),
             load: (ln) => loadList(ln, m, s),
             actions: s.manifestList ? [{ icon: '{ }', title: 'Show decoded contents', run: () => cur.openRaw(s.manifestList!) }, { icon: '⊚', title: 'Draw in Graph', run: () => toGraph(m.file, { mode: 'json', jsonPath: s.manifestList }) }] : [],
-            menu: () => s.manifestList ? [{ label: 'Show decoded contents', action: () => cur.openRaw(s.manifestList!) }, { label: 'Draw in Graph', action: () => toGraph(m.file, { mode: 'json', jsonPath: s.manifestList }) }, { label: 'Copy path', action: () => copy(s.manifestList!, 'Path copied') }] : [],
+            menu: () => s.manifestList ? [{ label: 'Show decoded contents', action: () => cur.openRaw(s.manifestList!) }, { label: 'Open in Avro Viewer', action: () => cur.openAvro(s.manifestList!) }, { label: 'Draw in Graph', action: () => toGraph(m.file, { mode: 'json', jsonPath: s.manifestList }) }, { label: 'Copy path', action: () => copy(s.manifestList!, 'Path copied') }] : [],
           }, `l:${m.file}:${s.id}`);
         },
         actions: [
@@ -630,7 +630,7 @@ export async function manifestDetail(host: HTMLElement, ctx: Ctx, m: ManifestFil
   })() : el('div', 'muted', 'Unpartitioned');
   host.replaceChildren(
     h('div', 'tdetail-head', el('span', `tk tk-${del ? 'deletes' : 'manifest'} big`, del ? 'X' : 'D'), h('div', 'tdetail-title', el('h3', '', baseName(m.path)), h('div', 'ttags', badge(m.content, del ? 'warn' : ''), m.local ? null : badge('missing', 'warn')))),
-    h('div', 'toolbar-row', m.local ? link('Show decoded contents', () => ctx.openRaw(m.path)) : null, m.local && opts.graph ? link('Draw in Graph', opts.graph) : null, link('Copy path', () => void navigator.clipboard.writeText(m.path).then(() => ctx.toast('Path copied')))),
+    h('div', 'toolbar-row', m.local ? link('Show decoded contents', () => ctx.openRaw(m.path)) : null, m.local ? link('Open in Avro Viewer', () => ctx.openAvro(m.path)) : null, m.local && opts.graph ? link('Draw in Graph', opts.graph) : null, link('Copy path', () => void navigator.clipboard.writeText(m.path).then(() => ctx.toast('Path copied')))),
     statCards([['Added files', m.addedFiles], ['Existing files', m.existingFiles], ['Deleted files', m.deletedFiles], ['Length', m.length ? formatBytes(m.length) : null]]),
     info, section('Partition summary (from the manifest list)', parts));
   if (!m.local) return;

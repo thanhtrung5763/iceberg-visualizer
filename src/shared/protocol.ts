@@ -28,6 +28,8 @@ export interface Methods {
   health: [{ file: string }, Hint[]];
   /** Opens a file of the folder (or an absolute metadata path that resolves into it) in a VS Code editor. */
   openRaw: [{ path: string }, boolean];
+  /** Opens a manifest or manifest list in the Avro viewer (a table of its entries). */
+  openInAvroViewer: [{ path: string }, boolean];
   /** A file of the folder as JSON: metadata as written, Avro decoded (records capped at `limit`), Puffin footer. Null when not in the folder. */
   /** Shows generated text (e.g. an exported SVG) in a new editor tab. */
   openText: [{ content: string; language: string; title: string }, void];

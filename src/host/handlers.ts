@@ -12,6 +12,8 @@ export interface HostEnv {
   initialFile?: string;
   /** Opens a file of the folder in an editor. */
   openFile(name: string): Promise<void>;
+  /** Opens an Avro file of the folder in the Avro viewer. */
+  openAvro?(name: string): Promise<void>;
   /** Shows generated text (decoded Avro) in an editor tab. */
   openText(content: string, language: string, title: string): Promise<void>;
 }
@@ -73,6 +75,12 @@ export function createHandlers(s: TableSession, env: HostEnv): Handlers {
       return true;
     },
     openText: ({ content, language, title }) => env.openText(content, language, title),
+    openInAvroViewer: async ({ path }) => {
+      const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
+      if (!name || !name.endsWith('.avro') || !env.openAvro) return false;
+      await env.openAvro(name);
+      return true;
+    },
     rawJson: async ({ path, limit = 500 }) => {
       const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
       if (!name) return null;

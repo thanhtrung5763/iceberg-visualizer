@@ -170,7 +170,7 @@ class App {
     this.search.input.addEventListener('input', () => { if (!this.search.input.value && this.saved.search) void this.apply(); });
     this.searchCol.addEventListener('change', () => { if (this.search.input.value) void this.apply(); });
 
-    this.filter.placeholder = 'Filter: fare > 50 and payment = card   (Enter)';
+    this.filter.placeholder = `Filter: ${exampleFilter(this.info.columns)}   (Enter)`;
     this.filter.value = this.saved.filter ?? '';
     this.filter.spellcheck = false;
     this.filter.title = 'Conditions: = != < <= > >= contains, starts with, ends with, in (…), is empty, is null, matches /re/ — joined with and / or / not and parentheses';
@@ -531,6 +531,15 @@ class App {
     else if (mod && e.key.toLowerCase() === 'f') { e.preventDefault(); this.search.input.focus(); this.search.input.select(); }
     else if (e.key === 'Escape' && this.busy) void call('cancel');
   }
+}
+
+/** An example filter built from the file's own columns, for the placeholder. */
+function exampleFilter(cols: ColumnInfo[]): string {
+  const q = (n: string) => (/^[A-Za-z_][\w.$]*$/.test(n) ? n : `\`${n}\``);
+  const num = cols.find((c) => ['number', 'bigint', 'decimal'].includes(c.kind));
+  const text = cols.find((c) => ['string', 'enum'].includes(c.kind));
+  const parts = [num && `${q(num.name)} > 10`, text && (text.kind === 'enum' ? `${q(text.name)} = …` : `${q(text.name)} contains "…"`)].filter(Boolean);
+  return parts.length ? parts.join(' and ') : `${q(cols[0]?.name ?? 'column')} is not null`;
 }
 
 function defaultWidth(c: ColumnInfo): number {

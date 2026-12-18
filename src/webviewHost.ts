@@ -85,6 +85,7 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
       }
     },
     openText: (content, language, title) => showDecoded(content, language, title),
+    openAvro: async (name) => { await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(folder, name), 'icebergVisualizer.avro', vscode.ViewColumn.Beside); },
   });
   const view: AttachedView = { folder, panel, handlers, session: entry.session, send: listener, events };
   views.add(view);

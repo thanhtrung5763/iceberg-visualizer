@@ -109,6 +109,15 @@ export async function run(): Promise<void> {
   assert.equal(st.distinct, 1);
   ok(`avro viewer: ${ai.rowCount} rows in ${ai.blocks} blocks, filter → ${av.total} rows`);
 
+  // 8. From the Iceberg view, a manifest list opens in the Avro viewer.
+  assert.equal(await view.handlers.openInAvroViewer({ path: cur.manifestList! }), true);
+  let ml: { handlers?: import('../../src/avro/handlers').AvroHandlers } | undefined;
+  for (let i = 0; i < 40 && !ml?.handlers; i++) { await sleep(100); ml = [...api.avroDocs()].find((d) => d.uri.path.endsWith(cur.manifestList!.split('/').pop()!)); }
+  assert.ok(ml?.handlers, 'manifest list opened in the avro viewer');
+  const mlInfo = await ml.handlers.init();
+  assert.ok(mlInfo.columns.some((c) => c.name === 'manifest_path'));
+  ok(`iceberg → avro viewer: ${mlInfo.fileName} (${mlInfo.rowCount} manifests)`);
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }

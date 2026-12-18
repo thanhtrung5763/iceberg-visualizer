@@ -3,6 +3,8 @@
 import { blockDecoder, decompress, readHeader, type AvroHeader } from '../core/avro';
 import { Cursor, type ByteSource } from './source';
 
+const SUPPORTED_CODECS = new Set(['null', 'deflate', 'snappy', 'zstandard', 'zstd']);
+
 export interface BlockInfo {
   /** Offset of the block's payload (after its count and size). */
   offset: number;
@@ -34,6 +36,7 @@ export class AvroFile {
 
   static async open(src: ByteSource, opts: OpenOptions = {}): Promise<AvroFile> {
     const header = await readHeaderFrom(src);
+    if (!SUPPORTED_CODECS.has(header.codec)) throw new Error(`This file uses the ${header.codec} codec, which the viewer can't decompress (supported: null, deflate, snappy, zstandard).`);
     const blocks: BlockInfo[] = [];
     const c = new Cursor(src, header.dataStart);
     let rows = 0, lastReport = 0;

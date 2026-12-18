@@ -69,7 +69,7 @@ export class AvroEditorProvider implements vscode.CustomReadonlyEditorProvider<A
         const pick = await vscode.window.showQuickPick(items, { title: 'Match rows by', placeHolder: 'A column whose values identify a row in both files' });
         return pick ? pick.key : undefined;
       },
-    }, ranged));
+    }, ranged, vscode.workspace.getConfiguration('icebergVisualizer').get<number>('avro.cacheMegabytes', 128) * 1024 * 1024));
     const handlers = doc.session.then((s) => (doc.handlers = createAvroHandlers(s)));
 
     webview.onDidReceiveMessage(async (m: ToAvroHost) => {

@@ -40,6 +40,10 @@ export function activate(context: vscode.ExtensionContext): Api {
       return open(picked?.[0]);
     }),
     vscode.commands.registerCommand('icebergVisualizer.openFromExplorer', (uri?: vscode.Uri) => open(uri ?? vscode.window.activeTextEditor?.document.uri)),
+    vscode.commands.registerCommand('icebergVisualizer.openAvro', (uri?: vscode.Uri) => {
+      const u = uri ?? vscode.window.activeTextEditor?.document.uri;
+      if (u) return vscode.commands.executeCommand('vscode.openWith', u, AvroEditorProvider.viewType);
+    }),
     vscode.commands.registerCommand('icebergVisualizer.openFromEditor', (uri?: vscode.Uri) => {
       const u = uri ?? vscode.window.activeTextEditor?.document.uri;
       if (u) return vscode.commands.executeCommand('vscode.openWith', u, MetadataEditorProvider.viewType);
