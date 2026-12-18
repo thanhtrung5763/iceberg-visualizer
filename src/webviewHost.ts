@@ -3,8 +3,8 @@ import * as vscode from 'vscode';
 import { showDecoded } from './decodedDocs';
 import { TableSession } from './core/session';
 import { createHandlers, dispatch, type Handlers } from './host/handlers';
-import type { HostEvent, ToHost, ToWebview } from './shared/protocol';
-import { vscodeSource } from './vscodeSource';
+import type { HostEvent, RecentFolder, ToHost, ToWebview } from './shared/protocol';
+import { baseName, resolveMetadataFolder, vscodeSource } from './vscodeSource';
 
 interface Entry { session: TableSession; refs: number; listeners: Set<(e: HostEvent) => void>; watcher: vscode.Disposable }
 const sessions = new Map<string, Entry>();
@@ -54,6 +54,17 @@ function release(folder: vscode.Uri) {
 
 export interface AttachedView { folder: vscode.Uri; panel: vscode.WebviewPanel; handlers: Handlers; session: TableSession; send(e: HostEvent): void; /** Recent events sent to the webview (for tests). */ events: HostEvent[] }
 
+/** Tables opened recently (most recent first), kept across sessions. */
+const RECENT_KEY = 'icebergVisualizer.recentFolders';
+function recent(context: vscode.ExtensionContext): RecentFolder[] {
+  return context.globalState.get<RecentFolder[]>(RECENT_KEY, []);
+}
+function remember(context: vscode.ExtensionContext, folder: vscode.Uri) {
+  const path = folder.toString();
+  const label = `${baseName(vscode.Uri.joinPath(folder, '..'))}/${baseName(folder)}`;
+  void context.globalState.update(RECENT_KEY, [{ label, path }, ...recent(context).filter((r) => r.path !== path)].slice(0, 10));
+}
+
 /** Views by panel, for commands and integration tests. */
 export const views = new Set<AttachedView>();
 export let activeView: AttachedView | undefined;
@@ -64,7 +75,6 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
   webview.options = { enableScripts: true, localResourceRoots: [dist] };
   webview.html = html(webview, dist);
 
-  const entry = acquire(folder);
   const post = (m: ToWebview) => webview.postMessage(m);
   const events: HostEvent[] = [];
   const listener = (event: HostEvent) => {
@@ -72,37 +82,63 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
     if (events.length > 50) events.shift();
     void post({ type: 'event', event });
   };
-  entry.listeners.add(listener);
+  let entry: Entry | null = null;
+  const view = { panel, send: listener, events } as AttachedView;
 
-  const handlers = createHandlers(entry.session, {
-    initialFile,
-    openFile: async (name) => {
-      const uri = vscode.Uri.joinPath(folder, name);
-      if (/\.metadata\.json$/.test(name) || name.endsWith('.text')) {
-        await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, preview: true });
-      } else {
-        await vscode.commands.executeCommand('vscode.open', uri, vscode.ViewColumn.Beside);
-      }
-    },
-    openText: (content, language, title) => showDecoded(content, language, title),
-    openAvro: async (name) => { await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(folder, name), 'icebergVisualizer.avro', vscode.ViewColumn.Beside); },
-  });
-  const view: AttachedView = { folder, panel, handlers, session: entry.session, send: listener, events };
+  /** Points the view at a folder: its shared session, watcher and handlers. Releases the previous one. */
+  const bind = (target: vscode.Uri, file?: string) => {
+    if (entry) { entry.listeners.delete(listener); release(view.folder); }
+    entry = acquire(target);
+    entry.listeners.add(listener);
+    const f = target;
+    view.folder = f;
+    view.session = entry.session;
+    view.handlers = createHandlers(entry.session, {
+      initialFile: file,
+      folderPath: f.scheme === 'file' ? f.fsPath : f.toString(),
+      canPickFolder: true,
+      openFile: async (name) => {
+        const uri = vscode.Uri.joinPath(f, name);
+        if (/\.metadata\.json$/.test(name) || name.endsWith('.text')) {
+          await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.Beside, preview: true });
+        } else {
+          await vscode.commands.executeCommand('vscode.open', uri, vscode.ViewColumn.Beside);
+        }
+      },
+      openText: (content, language, title) => showDecoded(content, language, title),
+      openAvro: async (name) => { await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(f, name), 'icebergVisualizer.avro', vscode.ViewColumn.Beside); },
+      recentFolders: async () => recent(context).filter((r) => r.path !== f.toString()),
+      switchFolder: async (path) => {
+        const uri = path ? (/^[a-z][\w+.-]+:/i.test(path) && !/^[a-z]:[\\/]/i.test(path) ? vscode.Uri.parse(path) : vscode.Uri.file(path))
+          : (await vscode.window.showOpenDialog({ canSelectFolders: true, canSelectFiles: true, canSelectMany: false, defaultUri: vscode.Uri.joinPath(f, '..', '..'), title: 'Open another Iceberg table (its folder or its metadata/ folder)', openLabel: 'Open table' }))?.[0];
+        if (!uri) return null;
+        const t = await resolveMetadataFolder(uri);
+        if (!t) throw new Error(`${baseName(uri)} has no Iceberg metadata (*.metadata.json) and no metadata/ folder`);
+        bind(t.folder, t.file && /\.metadata\.json(\.gz)?$/.test(t.file) ? t.file : undefined);
+        return view.handlers.init();
+      },
+    });
+    remember(context, f);
+    // Panels we created are titled after the table; custom editors keep their file name.
+    if (panel.viewType === 'icebergVisualizer.panel') panel.title = `Iceberg: ${baseName(vscode.Uri.joinPath(f, '..'))}`;
+  };
+  bind(folder, initialFile);
+
   views.add(view);
   const track = () => { if (panel.active) activeView = view; };
   panel.onDidChangeViewState(track);
   track();
   panel.onDidDispose(() => {
-    entry.listeners.delete(listener);
+    entry?.listeners.delete(listener);
     views.delete(view);
     if (activeView === view) activeView = undefined;
-    release(folder);
+    release(view.folder);
   });
 
   webview.onDidReceiveMessage(async (m: ToHost) => {
     if (m?.type !== 'req') return;
     try {
-      post({ type: 'res', id: m.id, result: await dispatch(handlers, m.method, m.args) });
+      post({ type: 'res', id: m.id, result: await dispatch(view.handlers, m.method, m.args) });
     } catch (e) {
       post({ type: 'res', id: m.id, error: e instanceof Error ? e.message : String(e) });
     }

@@ -118,6 +118,17 @@ export async function run(): Promise<void> {
   assert.ok(mlInfo.columns.some((c) => c.name === 'manifest_path'));
   ok(`iceberg → avro viewer: ${mlInfo.fileName} (${mlInfo.rowCount} manifests)`);
 
+  // 9. Open table…: the same panel switches to another table (given as a path here) and remembers the last one.
+  const before9 = view.folder.toString();
+  const switched = await view.handlers.switchFolder({ path: path.join(fixtures, 'v1_simple') });
+  assert.ok(switched && switched.label.endsWith('v1_simple/metadata'), JSON.stringify(switched?.label));
+  assert.ok(view.folder.path.endsWith('v1_simple/metadata'));
+  assert.equal((await view.handlers.metadata({ file: switched.current! })).formatVersion, 1);
+  assert.equal(view.panel.title, 'Iceberg: v1_simple');
+  assert.ok((await view.handlers.recentFolders()).some((r) => r.path === before9), 'previous table is in the recent list');
+  await assert.rejects(async () => view.handlers.switchFolder({ path: path.join(fixtures, 'avro') }), /no Iceberg metadata/);
+  ok('Open table… switches the panel to another table');
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }

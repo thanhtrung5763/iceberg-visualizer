@@ -3,7 +3,7 @@ import type { Hint, TableMetadata, VersionInfo } from '../shared/model';
 import type { InitResult } from '../shared/protocol';
 import type { Ctx, ViewDef, ViewInstance } from './common';
 import { call, onEvent, vscode } from './rpc';
-import { el, h, kindIcon } from './ui';
+import { contextMenu, el, h, kindIcon, toolButton } from './ui';
 import { opColor, shortId } from './common';
 import { overviewView } from './views/overview';
 import { partitionsView } from './views/partitions';
@@ -48,6 +48,7 @@ class App {
   readonly content = el('div', 'content');
   readonly toasts = el('div', 'toast');
   readonly progressEl = el('div', 'progress');
+  readonly openBtn = toolButton('📂 Open table…', 'Show another Iceberg table in this window: its folder, or its metadata/ folder', () => this.openMenu(this.openBtn), 'small open-table');
 
   constructor() {
     this.versionSelect.title = 'Metadata version: every metadata file is a full table state';
@@ -61,7 +62,7 @@ class App {
     this.toLatest.title = 'Show the version the folder considers current';
     this.snapChip.addEventListener('click', () => this.go('snapshots'));
     this.root.append(this.progressEl,
-      h('header', 'topbar', kindIcon('version', '▦'), h('span', 'app-titles', this.title, this.titlePath), el('span', 'spacer'),
+      h('header', 'topbar', kindIcon('version', '▦'), h('span', 'app-titles', this.title, this.titlePath), this.openBtn, el('span', 'spacer'),
         this.versionState, this.toLatest, h('label', 'version-pick', el('span', 'muted small', 'Version'), this.versionSelect), reload),
       this.banner, h('div', 'tabbar', this.tabs, this.snapChip), this.content, this.toasts);
     document.getElementById('app')!.append(this.root);
@@ -87,23 +88,89 @@ class App {
     });
   }
 
-  async start() {
+  async start(given?: InitResult) {
     try {
-      this.info = await call('init');
+      this.info = given ?? await call('init');
       const parts = this.info.label.split('/').filter(Boolean);
       const table = parts[parts.length - 1] === 'metadata' && parts.length > 1 ? parts[parts.length - 2] : parts[parts.length - 1] ?? this.info.label;
       this.title.textContent = table;
       this.titlePath.textContent = this.info.label;
-      this.titlePath.title = this.info.label;
+      this.titlePath.title = this.info.folder ?? this.info.label;
       this.versions = this.info.versions;
       this.latest = this.info.current;
-      if (!this.versions.length) { this.content.replaceChildren(el('div', 'empty', 'No *.metadata.json files in this folder.')); return; }
+      if (!this.versions.length) { this.content.replaceChildren(this.emptyFolder('No *.metadata.json files in this folder.')); return; }
       const want = this.info.initialFile ?? (this.saved.followLatest === false && this.saved.file && this.versions.some((v) => v.file === this.saved.file) ? this.saved.file : this.latest);
       this.fillVersions();
       await this.setVersion(want ?? this.versions[this.versions.length - 1].file, false);
     } catch (e) {
-      this.content.replaceChildren(el('div', 'empty error', `Could not open the folder: ${(e as Error).message}`));
+      this.content.replaceChildren(this.emptyFolder(`Could not open the folder: ${(e as Error).message}`, true));
     }
+  }
+
+  /** Empty or failed folder: says why and offers another table. */
+  emptyFolder(message: string, error = false) {
+    const open = toolButton('📂 Open table…', 'Choose another Iceberg table', () => this.openMenu(open), '');
+    return h('div', `empty${error ? ' error' : ''}`, el('div', '', message), h('div', 'empty-actions', open));
+  }
+
+  /** Open table… : a folder picker (VS Code) or a path box (browser preview), plus recent tables. */
+  async openMenu(anchor: HTMLElement) {
+    const r = anchor.getBoundingClientRect();
+    const recent = await call('recentFolders').catch(() => []);
+    const canPick = this.info?.canPickFolder ?? false;
+    contextMenu(r.left, r.bottom + 2, [
+      canPick ? { label: 'Choose a folder…', action: () => void this.switchTo() } : { label: 'Enter a folder path…', action: () => this.askPath(anchor) },
+      ...(recent.length ? ['-' as const, ...recent.map((f) => ({ label: `↺  ${f.label}`, action: () => void this.switchTo(f.path) }))] : []),
+    ]);
+  }
+
+  /** A small path box under the button (no native folder dialog in a browser). */
+  askPath(anchor: HTMLElement) {
+    document.querySelector('.path-pop')?.remove();
+    const r = anchor.getBoundingClientRect();
+    const input = el('input', 'path-input');
+    input.placeholder = '/path/to/table  or  /path/to/table/metadata';
+    input.value = this.info?.folder ? this.info.folder.replace(/\/metadata\/?$/, '') : '';
+    const err = el('div', 'path-err');
+    const go = toolButton('Open', 'Open this table', () => submit(), 'small primary');
+    const pop = h('div', 'path-pop', el('div', 'path-title', 'Open an Iceberg table'), h('div', 'path-row', input, go), err,
+      el('div', 'muted small', 'The table folder (with metadata/ inside) or the metadata folder itself. Data files are not needed.'));
+    pop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 520))}px`;
+    pop.style.top = `${r.bottom + 4}px`;
+    const close = () => { pop.remove(); removeEventListener('mousedown', away, true); };
+    const away = (e: MouseEvent) => { if (!pop.contains(e.target as Node)) close(); };
+    const submit = async () => {
+      err.textContent = '';
+      try { if (await this.switchTo(input.value, true)) close(); } catch (e) { err.textContent = (e as Error).message; }
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void submit(); if (e.key === 'Escape') close(); });
+    addEventListener('mousedown', away, true);
+    document.body.append(pop);
+    input.focus();
+    input.select();
+  }
+
+  /** Switches this window to another folder; with `rethrow`, errors go to the caller instead of a toast. */
+  async switchTo(path?: string, rethrow = false): Promise<boolean> {
+    let info: InitResult | null;
+    try {
+      info = await call('switchFolder', { path });
+    } catch (e) {
+      if (rethrow) throw e;
+      this.toast((e as Error).message, true);
+      return false;
+    }
+    if (!info) return false;
+    // A different table: forget the version, selection and comparison, keep layout preferences.
+    this.instance?.inst.dispose?.();
+    this.instance = null;
+    this.file = null; this.meta = null; this.hints = null; this.selected = null; this.compare = null;
+    this.banner.hidden = true;
+    this.save({ file: null, followLatest: true, selected: null, compare: null });
+    this.generation++;
+    await this.start(info);
+    this.toast(`Opened ${this.title.textContent}`);
+    return true;
   }
 
   fillVersions() {

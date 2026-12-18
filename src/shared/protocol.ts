@@ -2,7 +2,14 @@
 import type { AvroInfo, PageRow, ViewQuery, ViewResult } from '../avro/protocol';
 import type { FileContent, FileDetail, FileRow, Hint, ManifestFile, ManifestInfo, ManifestStat, PartitionStat, SnapshotDiff, TableMetadata, VersionInfo } from './model';
 
-export interface InitResult { label: string; versions: VersionInfo[]; current: string | null; hint: string | null; initialFile?: string }
+export interface InitResult {
+  label: string; versions: VersionInfo[]; current: string | null; hint: string | null; initialFile?: string;
+  /** Full path or URI of the metadata folder. */
+  folder?: string;
+  /** The host can show a folder picker (VS Code); otherwise the webview asks for a path (browser preview). */
+  canPickFolder?: boolean;
+}
+export interface RecentFolder { label: string; path: string }
 
 export type FileSortColumn = 'path' | 'partition' | 'recordCount' | 'fileSizeInBytes' | 'status' | 'content' | 'sequenceNumber' | 'fileSequenceNumber' | 'manifest' | 'format' | 'specId' | 'snapshotId';
 
@@ -29,6 +36,9 @@ export interface Methods {
   health: [{ file: string }, Hint[]];
   /** Opens a file of the folder (or an absolute metadata path that resolves into it) in a VS Code editor. */
   openRaw: [{ path: string }, boolean];
+  /** Shows another table in this window: picks a folder (or uses `path`), null when cancelled. */
+  switchFolder: [{ path?: string }, InitResult | null];
+  recentFolders: [void, RecentFolder[]];
   /** Opens a manifest or manifest list in the Avro viewer (a table of its entries). */
   openInAvroViewer: [{ path: string }, boolean];
   /** A table of an Avro file of the folder, embedded in a details panel (nested records flattened). */

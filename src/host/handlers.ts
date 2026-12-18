@@ -5,7 +5,7 @@ import { readPuffinFooter } from '../core/puffin';
 import { AvroSession } from '../avro/session';
 import { memoryByteSource } from '../avro/source';
 import type { TableSession } from '../core/session';
-import type { Methods } from '../shared/protocol';
+import type { InitResult, Methods, RecentFolder } from '../shared/protocol';
 
 export type Handlers = { [K in keyof Methods]: (args: Methods[K][0]) => Promise<Methods[K][1]> | Methods[K][1] };
 
@@ -14,6 +14,12 @@ export interface HostEnv {
   initialFile?: string;
   /** Opens a file of the folder in an editor. */
   openFile(name: string): Promise<void>;
+  /** Full path or URI of the folder, for display. */
+  folderPath?: string;
+  /** Re-binds the view to another folder (picked when `path` is empty); the new view's init, or null when cancelled. */
+  switchFolder?(path?: string): Promise<InitResult | null>;
+  canPickFolder?: boolean;
+  recentFolders?(): Promise<RecentFolder[]>;
   /** Opens an Avro file of the folder in the Avro viewer. */
   openAvro?(name: string): Promise<void>;
   /** Shows generated text (decoded Avro) in an editor tab. */
@@ -76,7 +82,12 @@ export function createHandlers(s: TableSession, env: HostEnv): Handlers {
   };
   return {
     // Re-list on init so a reload sees new files even where no watcher events arrive.
-    init: async () => { s.invalidate(); return { label: s.src.label, ...(await s.versions()), initialFile: env.initialFile }; },
+    init: async () => { s.invalidate(); return { label: s.src.label, ...(await s.versions()), initialFile: env.initialFile, folder: env.folderPath, canPickFolder: !!env.canPickFolder }; },
+    switchFolder: ({ path }) => {
+      if (!env.switchFolder) throw new Error('Switching folders is not available here');
+      return env.switchFolder(path);
+    },
+    recentFolders: async () => (await env.recentFolders?.()) ?? [],
     metadata: ({ file }) => s.metadata(file),
     health: ({ file }) => s.health(file),
     openRaw: async ({ path }) => {

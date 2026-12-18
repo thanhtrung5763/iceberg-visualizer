@@ -365,3 +365,13 @@ table { border-collapse: collapse; }
 .graph-toolbar .icon-btn { min-width: 28px; padding: 2px 7px; }
 .graph-toolbar .tsearch .filter { width: 220px; }
 .tbtn { white-space: nowrap; }
+
+/* Open table… (switch folder) */
+.topbar .open-table { margin-left: 6px; }
+.empty-actions { margin-top: 12px; display: flex; justify-content: center; gap: 8px; }
+.path-pop { position: fixed; z-index: 70; width: min(520px, 94vw); padding: 12px; border-radius: 6px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--border)); box-shadow: 0 4px 16px var(--vscode-widget-shadow); display: flex; flex-direction: column; gap: 8px; }
+.path-title { font-weight: 600; }
+.path-row { display: flex; gap: 6px; }
+.path-input { flex: 1; font-family: var(--mono); font-size: 12px; padding: 4px 6px; }
+.path-err { color: var(--vscode-errorForeground, var(--error)); font-size: 12px; }
+.path-err:empty { display: none; }

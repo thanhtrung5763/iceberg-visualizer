@@ -5,16 +5,19 @@ import * as http from 'node:http';
 import * as path from 'node:path';
 import { findMetadataDir, nodeSource } from '../../src/core/nodeSource';
 import { TableSession } from '../../src/core/session';
-import { createHandlers, dispatch } from '../../src/host/handlers';
-import type { HostEvent } from '../../src/shared/protocol';
+import { createHandlers, dispatch, type Handlers } from '../../src/host/handlers';
+import type { HostEvent, RecentFolder } from '../../src/shared/protocol';
 import { avroPreview } from './avroPreview';
 import { THEME } from './theme';
 
-const dir = findMetadataDir(path.resolve(process.argv[2] ?? 'test/fixtures/v2_evolution'));
+let dir = findMetadataDir(path.resolve(expandHome(process.argv[2] ?? 'test/fixtures/v2_evolution')));
 const port = Number(process.argv[3] ?? 5178);
 const dist = path.resolve(__dirname, '../dist');
-const session = new TableSession(nodeSource(dir));
+let session = new TableSession(nodeSource(dir));
 const events: HostEvent[] = [];
+const recent: RecentFolder[] = [];
+
+function expandHome(p: string) { return p.replace(/^~(?=$|\/)/, process.env.HOME ?? '~'); }
 // What VS Code would open in an editor tab (a metadata file, decoded Avro) is served at /doc/<id>;
 // the /rpc response names it in an x-open header and the shim opens it in a new browser tab.
 const docs = new Map<string, { title: string; language: string; content: string | Uint8Array }>();
@@ -30,11 +33,36 @@ const avro = avroPreview({
   resolve: (name) => (path.basename(name) === name && name.endsWith('.avro') && fs.existsSync(path.join(dir, name)) ? path.join(dir, name) : null),
   openText: (content, language, title) => { addDoc(title, language, content); return opened.pop()!; },
 });
-const handlers = createHandlers(session, {
+/** Handlers for the current folder; switching folders (the webview's Open table… button) replaces them. */
+const makeHandlers = (): Handlers => createHandlers(session, {
+  folderPath: dir,
+  canPickFolder: false, // no native dialog in a browser: the webview asks for a path
   openAvro: async (name) => { opened.push(avro.url(name)); },
   openFile: async (name) => addDoc(name, name.endsWith('.json') ? 'json' : 'plaintext', await session.src.read(name)),
   openText: async (content, language, title) => addDoc(`${title}${language === 'json' && !title.endsWith('.json') ? '.json' : ''}`, language, content),
+  recentFolders: async () => recent.filter((r) => r.path !== dir),
+  switchFolder: async (p) => {
+    if (!p) return null;
+    const abs = path.resolve(expandHome(p.trim()));
+    if (!fs.existsSync(abs)) throw new Error(`${abs} does not exist`);
+    const next = findMetadataDir(abs);
+    if (!fs.readdirSync(next).some((n) => /\.metadata\.json(\.gz)?$/.test(n))) throw new Error(`${abs} has no Iceberg metadata (*.metadata.json) and no metadata/ folder`);
+    remember(dir);
+    dir = next;
+    session = new TableSession(nodeSource(dir));
+    handlers = makeHandlers();
+    last = '';
+    console.log(`switched to ${dir}`);
+    return handlers.init();
+  },
 });
+let handlers: Handlers = makeHandlers();
+function remember(d: string) {
+  const i = recent.findIndex((r) => r.path === d);
+  if (i >= 0) recent.splice(i, 1);
+  recent.unshift({ label: `${path.basename(path.dirname(d))}/${path.basename(d)}`, path: d });
+  recent.length = Math.min(recent.length, 10);
+}
 
 // Poll the folder like the VS Code watcher would.
 let last = '';
