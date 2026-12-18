@@ -77,5 +77,20 @@ export async function run(): Promise<void> {
   equal(mor.init.current, `v${mor.init.hint}.metadata.json`, 'version-hint picks the current version');
   ok(`v2_mor: version-hint.text -> ${mor.init.current}, ${mor.files.records} records`);
 
+  // 6. Decoded Avro: the manifest list and a manifest open as named, read-only JSON documents.
+  for (const path of [codecs.cur.manifestList!, codecs.manifests[0].path]) {
+    let opened: boolean;
+    try { opened = await codecs.view.handlers.openRaw({ path }); } catch (e) { throw new Error(`openRaw(${path}) threw: ${(e as Error).stack}`); }
+    equal(opened, true, `openRaw ${path}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const doc = vscode.window.activeTextEditor?.document;
+    check(doc, `an editor opened for ${path}`);
+    equal(doc.uri.scheme, 'iceberg-decoded', 'decoded document scheme');
+    equal(doc.languageId, 'json', 'decoded document language');
+    const json = JSON.parse(doc.getText());
+    check(json.records.length > 0, 'decoded records');
+    ok(`decoded ${doc.uri.path.split('/').pop()}: ${json.records.length} records`);
+  }
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

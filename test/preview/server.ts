@@ -13,7 +13,19 @@ const port = Number(process.argv[3] ?? 5178);
 const dist = path.resolve(__dirname, '../dist');
 const session = new TableSession(nodeSource(dir));
 const events: HostEvent[] = [];
-const handlers = createHandlers(session, { openFile: async (name) => console.log(`openFile(${name})`), openText: async (c, lang, title) => console.log(`openText(${title}, ${lang}): ${c.length} chars`) });
+// What VS Code would open in an editor tab (a metadata file, decoded Avro) is served at /doc/<id>;
+// the /rpc response names it in an x-open header and the shim opens it in a new browser tab.
+const docs = new Map<string, { title: string; language: string; content: string | Uint8Array }>();
+let opened: string[] = [];
+const addDoc = (title: string, language: string, content: string | Uint8Array) => {
+  const id = `${docs.size + 1}/${encodeURIComponent(title)}`;
+  docs.set(id, { title, language, content });
+  opened.push(`/doc/${id}`);
+};
+const handlers = createHandlers(session, {
+  openFile: async (name) => addDoc(name, name.endsWith('.json') ? 'json' : 'plaintext', await session.src.read(name)),
+  openText: async (content, language, title) => addDoc(`${title}${language === 'json' && !title.endsWith('.json') ? '.json' : ''}`, language, content),
+});
 
 // Poll the folder like the VS Code watcher would.
 let last = '';
@@ -39,9 +51,20 @@ window.acquireVsCodeApi = () => ({
   setState: (s) => sessionStorage.setItem('state', JSON.stringify(s)),
   postMessage: async (m) => {
     const r = await fetch('/rpc', { method: 'POST', body: JSON.stringify(m) });
+    for (const url of (r.headers.get('x-open') || '').split(',').filter(Boolean)) openDoc(url);
     window.postMessage(JSON.parse(await r.text()), '*');
   },
 });
+// Opens a document in a new tab; if the browser blocks the popup, shows a link to it instead.
+function openDoc(url) {
+  if (window.open(url, '_blank')) return;
+  const a = Object.assign(document.createElement('a'), { href: url, target: '_blank', textContent: 'Open ' + decodeURIComponent(url.split('/').pop()) });
+  const box = Object.assign(document.createElement('div'), { className: 'toast-item' });
+  box.style.cssText = 'position:fixed;right:12px;bottom:12px;z-index:99';
+  box.append(a);
+  a.addEventListener('click', () => box.remove());
+  document.body.append(box);
+}
 setInterval(async () => { for (const event of (await (await fetch('/events')).json())) window.postMessage({ type: 'event', event }, '*'); }, 1000);`;
 
 http.createServer(async (req, res) => {
@@ -61,10 +84,16 @@ http.createServer(async (req, res) => {
     const m = JSON.parse(body);
     res.setHeader('content-type', 'application/json');
     try {
+      opened = [];
       const result = await dispatch(handlers, m.method, m.args);
+      if (opened.length) res.setHeader('x-open', opened.join(','));
       res.end(JSON.stringify({ type: 'res', id: m.id, result }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v)));
     } catch (e) {
       res.end(JSON.stringify({ type: 'res', id: m.id, error: (e as Error).message }));
     }
+  } else if (req.url?.startsWith('/doc/') && docs.has(req.url.slice(5))) {
+    const d = docs.get(req.url.slice(5))!;
+    res.setHeader('content-type', `${d.language === 'json' ? 'application/json' : 'text/plain'}; charset=utf-8`);
+    res.end(d.content);
   } else { res.statusCode = 404; res.end(); }
 }).listen(port, '127.0.0.1', () => console.log(`preview: http://127.0.0.1:${port}  (${dir})`));
