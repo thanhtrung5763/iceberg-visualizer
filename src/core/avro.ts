@@ -146,6 +146,17 @@ function compile(schema: AvroSchema, named: Map<string, Decoder>, ns: string): D
 
 const compileSchema = (schema: AvroSchema) => compile(schema, new Map(), '');
 
+/** Compiles a schema once into a decoder for one block's records (used by the Avro viewer's block cache). */
+export function blockDecoder(schema: AvroSchema): (data: Uint8Array, count: number) => unknown[] {
+  const decode = compileSchema(schema);
+  return (data, count) => {
+    const r = new Reader(data);
+    const out = new Array(count);
+    for (let i = 0; i < count; i++) out[i] = decode(r);
+    return out;
+  };
+}
+
 /** Decodes one datum. */
 export function decodeWith(schema: AvroSchema, bytes: Uint8Array): unknown {
   return compileSchema(schema)(new Reader(bytes));
