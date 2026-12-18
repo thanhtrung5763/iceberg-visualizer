@@ -1,4 +1,5 @@
 // Messages between the extension host and the webview.
+import type { AvroInfo, PageRow, ViewQuery, ViewResult } from '../avro/protocol';
 import type { FileContent, FileDetail, FileRow, Hint, ManifestFile, ManifestInfo, ManifestStat, PartitionStat, SnapshotDiff, TableMetadata, VersionInfo } from './model';
 
 export interface InitResult { label: string; versions: VersionInfo[]; current: string | null; hint: string | null; initialFile?: string }
@@ -30,6 +31,11 @@ export interface Methods {
   openRaw: [{ path: string }, boolean];
   /** Opens a manifest or manifest list in the Avro viewer (a table of its entries). */
   openInAvroViewer: [{ path: string }, boolean];
+  /** A table of an Avro file of the folder, embedded in a details panel (nested records flattened). */
+  avroOpen: [{ path: string }, AvroInfo];
+  avroPage: [{ path: string; offset: number; limit: number }, PageRow[]];
+  avroView: [{ path: string; query: ViewQuery }, ViewResult];
+  avroRow: [{ path: string; row: number }, unknown];
   /** A file of the folder as JSON: metadata as written, Avro decoded (records capped at `limit`), Puffin footer. Null when not in the folder. */
   /** Shows generated text (e.g. an exported SVG) in a new editor tab. */
   openText: [{ content: string; language: string; title: string }, void];

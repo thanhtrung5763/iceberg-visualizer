@@ -18,6 +18,8 @@ export interface ColumnInfo {
   aliases?: string[];
   /** The field's Avro schema (with named types it references inlined where first defined). */
   schema: AvroSchema;
+  /** Field names from the top-level record down, when nested records are flattened into columns. */
+  path?: string[];
 }
 
 /** A comparable key for one value: numbers (and bigints) order numerically, strings by code point; null first. */

@@ -179,3 +179,23 @@ describe('compare', () => {
     assert.ok(r.changed > 1900, 'shifted by 10 rows, so almost every row differs');
   });
 });
+
+describe('flattened nested records (embedded tables)', () => {
+  it('turns an Iceberg manifest data_file record into columns', async () => {
+    const dir = path.join(FIXTURES, 'v2_evolution', 'metadata');
+    const m = fs.readdirSync(dir).find((f) => /-m0\.avro$/.test(f))!;
+    const { e } = env(m);
+    const s = await AvroSession.open(await nodeByteSource(path.join(dir, m)), e, true, undefined, { flatten: true });
+    const names = s.info().columns.map((c) => c.name);
+    for (const n of ['status', 'data_file.file_path', 'data_file.record_count', 'data_file.partition.ts_day']) assert.ok(names.includes(n), `${n} in ${names.join(', ')}`);
+    const page = await s.page(0, 5);
+    const fp = names.indexOf('data_file.file_path'), rc = names.indexOf('data_file.record_count');
+    assert.match(page[0].c[fp]!, /\.parquet$/);
+    assert.ok(Number(page[0].c[rc]) > 0);
+    const v = await s.setView({ filter: 'data_file.record_count > 1', sort: { column: rc, dir: 'desc' } });
+    const rows = await s.page(0, v.total);
+    assert.ok(rows.every((r) => Number(r.c[rc]) > 1));
+    const row = await s.row(0) as Record<string, unknown>;
+    assert.ok('data_file.file_path' in row, 'row JSON uses the flattened names');
+  });
+});

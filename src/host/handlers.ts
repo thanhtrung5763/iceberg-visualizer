@@ -2,6 +2,8 @@
 // (test/preview) serves the exact same API.
 import { gunzip, isGzip, parseJsonLossless } from '../core/json';
 import { readPuffinFooter } from '../core/puffin';
+import { AvroSession } from '../avro/session';
+import { memoryByteSource } from '../avro/source';
 import type { TableSession } from '../core/session';
 import type { Methods } from '../shared/protocol';
 
@@ -57,6 +59,21 @@ export function toWire<T>(v: T): T {
 }
 
 export function createHandlers(s: TableSession, env: HostEnv): Handlers {
+  // Embedded Avro tables: one session per file of the folder, read whole (manifests are small).
+  const avroSessions = new Map<string, Promise<AvroSession>>();
+  const avro = async (path: string) => {
+    const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
+    if (!name) throw new Error(`${path.split('/').pop()} is not in this folder`);
+    let p = avroSessions.get(name);
+    if (!p) {
+      p = s.src.read(name).then((bytes) => AvroSession.open(memoryByteSource(bytes), {
+        fileName: name, pickExport: async () => null, openText: (c, l, t) => env.openText(c, l, t), progress: () => {}, stats: () => {},
+      }, false, undefined, { flatten: true }));
+      p.catch(() => avroSessions.delete(name));
+      avroSessions.set(name, p);
+    }
+    return p;
+  };
   return {
     // Re-list on init so a reload sees new files even where no watcher events arrive.
     init: async () => { s.invalidate(); return { label: s.src.label, ...(await s.versions()), initialFile: env.initialFile }; },
@@ -77,10 +94,16 @@ export function createHandlers(s: TableSession, env: HostEnv): Handlers {
     openText: ({ content, language, title }) => env.openText(content, language, title),
     openInAvroViewer: async ({ path }) => {
       const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
-      if (!name || !name.endsWith('.avro') || !env.openAvro) return false;
+      if (!name) return false;
+      if (!name.endsWith('.avro')) throw new Error(`${name} is not an Avro file`);
+      if (!env.openAvro) throw new Error('the Avro viewer is not available here');
       await env.openAvro(name);
       return true;
     },
+    avroOpen: async ({ path }) => (await avro(path)).info(),
+    avroPage: async ({ path, offset, limit }) => (await avro(path)).page(offset, limit),
+    avroView: async ({ path, query }) => (await avro(path)).setView(query),
+    avroRow: async ({ path, row }) => (await avro(path)).row(row),
     rawJson: async ({ path, limit = 500 }) => {
       const name = (await s.resolver())(path) ?? ((await s.listing()).includes(path) ? path : null);
       if (!name) return null;

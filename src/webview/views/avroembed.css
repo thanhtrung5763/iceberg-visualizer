@@ -1,0 +1,29 @@
+/* Avro table embedded in a details panel (manifest lists, manifests). */
+.avro-embed { display: flex; flex-direction: column; margin-top: 4px; }
+.avro-embed .tcard-head .muted { text-transform: none; letter-spacing: 0; }
+.avro-embed-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.avro-embed-search { width: 38%; min-width: 110px; }
+.avro-embed-filter { flex: 1; min-width: 120px; font-family: var(--mono); font-size: 12px; }
+.avro-embed-filter.invalid { outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--error)); }
+.avro-embed-err { margin: -2px 0 6px; font-size: 12px; color: var(--vscode-errorForeground, var(--error)); }
+.avro-embed-err[hidden], .avro-embed-row[hidden], .avro-embed [hidden] { display: none; }
+.avro-embed-table { position: relative; height: 320px; min-height: 0; display: flex; flex-direction: column; }
+.avro-embed-table .vtable { flex: 1; }
+.avro-embed-table .vcell { font-family: var(--mono); font-size: 12px; }
+.avro-embed-table .vcell.head { font-family: var(--vscode-font-family); }
+.avro-embed-loading { padding: 10px 2px; }
+.avro-embed-row { margin-top: 8px; }
+.avro-embed-row-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.avro-embed .avro-value { margin: 0; padding: 8px; max-height: 220px; overflow: auto; white-space: pre; font-family: var(--mono); font-size: 12px; background: var(--vscode-textCodeBlock-background, var(--faint)); border-radius: 4px; user-select: text; }
+.avro-embed .head-stack { display: flex; flex-direction: column; min-width: 0; line-height: 13px; }
+.avro-embed .head-stack .head-name { color: var(--vscode-foreground); }
+.avro-embed .head-sub { font-weight: 400; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.avro-embed .vcell.head.num .head-stack { align-items: flex-end; }
+.avro-embed .avro-rownum { color: var(--muted); }
+.avro-embed .avro-null { color: var(--muted); font-style: italic; opacity: .7; }
+.avro-embed .vcell.k-string { color: var(--vscode-debugTokenExpression-string, inherit); }
+.avro-embed .vcell.k-number, .avro-embed .vcell.k-bigint, .avro-embed .vcell.k-decimal { color: var(--vscode-debugTokenExpression-number, inherit); }
+.avro-embed .vrow.selected .vcell { color: var(--vscode-list-activeSelectionForeground, inherit); }
+.avro-header-details { margin: 4px 0 12px; }
+.avro-header-details summary { cursor: pointer; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; padding: 4px 0; }
+.avro-embed .vcell.head, .avro-embed .head-sub { text-transform: none; letter-spacing: 0; }

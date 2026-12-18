@@ -7,6 +7,7 @@ import { typeToString } from '../../core/metadata';
 import type { FileRow, ManifestFile, Snapshot, TableMetadata, VersionInfo } from '../../shared/model';
 import type { Ctx, ViewDef } from '../common';
 import { fmtInt, opBadge, opColor, reachable, refPill, refsBySnapshot, shortId } from '../common';
+import { avroEmbed } from '../avroEmbed';
 import { call } from '../rpc';
 import { badge, contextMenu, el, h, kvTable, link, section, statCards, type MenuItem } from '../ui';
 import { baseName, contentBadge, showFileDetail, statusBadge } from './fileDetail';
@@ -301,10 +302,11 @@ export const treeView: ViewDef = {
       const data = list?.filter((x) => x.content === 'data') ?? [], dels = list?.filter((x) => x.content === 'deletes') ?? [];
       detail.replaceChildren(
         headerOf('list', path ? baseName(path) : 'Inline manifests (v1)'),
-        path ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(path)), link('Open in Avro Viewer', () => cur.openAvro(path)), link('Draw in Graph', () => toGraph(m.file, { mode: 'json', jsonPath: path })), link('Copy path', () => copy(path))) : '',
+        path ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(path)), link('Draw in Graph', () => toGraph(m.file, { mode: 'json', jsonPath: path })), link('Copy path', () => copy(path))) : '',
         list ? statCards([['Manifests', list.length], ['Data manifests', data.length], ['Delete manifests', dels.length], ['Files', files(list)]]) : el('div', 'muted', 'Open the node to read the manifest list.'),
         kvTable([['Path', path ? h('span', 'mono selectable', path) : 'listed in the metadata file (format v1)'], ['Snapshot', h('span', 'mono', s.id)],
           ['Missing manifests', list ? String(list.filter((x) => !x.local).length) : undefined]]),
+        path ? avroEmbed(cur, path) : '',
       );
     };
 
@@ -630,12 +632,13 @@ export async function manifestDetail(host: HTMLElement, ctx: Ctx, m: ManifestFil
   })() : el('div', 'muted', 'Unpartitioned');
   host.replaceChildren(
     h('div', 'tdetail-head', el('span', `tk tk-${del ? 'deletes' : 'manifest'} big`, del ? 'X' : 'D'), h('div', 'tdetail-title', el('h3', '', baseName(m.path)), h('div', 'ttags', badge(m.content, del ? 'warn' : ''), m.local ? null : badge('missing', 'warn')))),
-    h('div', 'toolbar-row', m.local ? link('Show decoded contents', () => ctx.openRaw(m.path)) : null, m.local ? link('Open in Avro Viewer', () => ctx.openAvro(m.path)) : null, m.local && opts.graph ? link('Draw in Graph', opts.graph) : null, link('Copy path', () => void navigator.clipboard.writeText(m.path).then(() => ctx.toast('Path copied')))),
+    h('div', 'toolbar-row', m.local ? link('Show decoded contents', () => ctx.openRaw(m.path)) : null, m.local && opts.graph ? link('Draw in Graph', opts.graph) : null, link('Copy path', () => void navigator.clipboard.writeText(m.path).then(() => ctx.toast('Path copied')))),
     statCards([['Added files', m.addedFiles], ['Existing files', m.existingFiles], ['Deleted files', m.deletedFiles], ['Length', m.length ? formatBytes(m.length) : null]]),
     info, section('Partition summary (from the manifest list)', parts));
   if (!m.local) return;
   const header = el('div', 'muted', 'Reading header…');
-  host.append(section('Avro header', header));
+  const headerSection = h('details', 'avro-header-details', el('summary', '', 'Avro header'), header);
+  host.append(headerSection, avroEmbed(ctx, m.path));
   try {
     const mi = await call('manifestInfo', { file: ctx.file, local: m.local });
     header.replaceWith(kvTable([['Entries', fmtInt(mi.entries)], ['Codec', mi.codec], ['Format version', String(mi.formatVersion)], ['Schema id', mi.schemaId === null ? undefined : `#${mi.schemaId}`], ...Object.entries(mi.meta).map(([k, v]) => [k, v] as [string, string])], 'kv small mono'));

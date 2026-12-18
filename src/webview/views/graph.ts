@@ -7,6 +7,7 @@ import type { Ctx, ViewDef } from '../common';
 import { fmtInt, opColor, reachable, refsBySnapshot, shortId } from '../common';
 import { GraphView, type GNode, type GRow } from '../graph/graph';
 import { jsonToGraph } from '../graph/json';
+import { avroEmbed } from '../avroEmbed';
 import { call } from '../rpc';
 import { el, h, kvTable, link, searchBox, toolButton } from '../ui';
 import { baseName, showFileDetail } from './fileDetail';
@@ -229,7 +230,8 @@ export const graphView: ViewDef = {
             const lp = d.s.manifestList;
             detail.replaceChildren(h('div', 'toolbar-row', el('h3', '', lp ? baseName(lp) : 'Inline manifests')),
               lp ? h('div', 'toolbar-row', link('Show decoded contents', () => cur.openRaw(lp)), link('Draw as JSON graph', () => openJson(lp))) : '',
-              kvTable([['Path', lp ? h('span', 'mono selectable', lp) : undefined], ['Snapshot', h('span', 'mono', d.s.id)]]));
+              kvTable([['Path', lp ? h('span', 'mono selectable', lp) : undefined], ['Snapshot', h('span', 'mono', d.s.id)]]),
+              lp ? avroEmbed(cur, lp) : '');
           } else detail.replaceChildren(...snapshotDetail(metaCtx(d.s)));
           if (sameVersion() && cur.selected?.id !== d.s.id) cur.select(d.s.id);
           return;

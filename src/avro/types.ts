@@ -165,6 +165,37 @@ export function columnsOf(schema: AvroSchema): ColumnInfo[] {
   return [{ name: 'value', type: shortType(schema, named), kind: kindOf(schema, named), nullable: nullable(schema, named, ''), schema }];
 }
 
+/**
+ * Like columnsOf, with fields of nested records (also nullable ones) expanded into their own columns
+ * named parent.child, down to `depth` levels. Each column carries its path from the top-level record.
+ */
+export function flatColumnsOf(schema: AvroSchema, depth = 2): ColumnInfo[] {
+  const named = namedTypes(schema);
+  const top: any = resolve(schema, named);
+  if (!(top && typeof top === 'object' && !Array.isArray(top) && (top.type === 'record' || top.type === 'error'))) return columnsOf(schema).map((c) => ({ ...c, path: [] }));
+  const out: ColumnInfo[] = [];
+  const walk = (rec: any, ns: string, prefix: string[], parentNullable: boolean, level: number) => {
+    for (const f of rec.fields ?? []) {
+      const path = [...prefix, f.name];
+      const isNull = parentNullable || nullable(f.type, named, ns);
+      // A record, or a union of null and one record, is expanded.
+      const branches = Array.isArray(f.type) ? f.type.filter((b: AvroSchema) => !isNullSchema(b)) : [f.type];
+      const inner: any = branches.length === 1 ? resolve(qualify(branches[0], named, ns), named, ns) : null;
+      if (level < depth && inner && typeof inner === 'object' && !Array.isArray(inner) && (inner.type === 'record' || inner.type === 'error') && inner.fields?.length) {
+        walk(inner, spaceOf(inner, ns), path, isNull, level + 1);
+        continue;
+      }
+      const col: ColumnInfo = { name: path.join('.'), type: shortTypeIn(f.type, named, ns), kind: kindOf(qualify(f.type, named, ns), named), nullable: isNull, schema: qualify(f.type, named, ns), path };
+      if (isNull && !col.type.endsWith('?') && !nullable(f.type, named, ns)) col.type += '?';
+      if (typeof f.doc === 'string') col.doc = f.doc;
+      if ('default' in f) col.default = JSON.stringify(f.default);
+      out.push(col);
+    }
+  };
+  walk(top, spaceOf(top, ''), [], false, 0);
+  return out;
+}
+
 /** A short reference resolved in the record's namespace, as a schema the namespace-less helpers can resolve. */
 function qualify(s: AvroSchema, named: Map<string, any>, ns: string): AvroSchema {
   if (typeof s === 'string' && !PRIMITIVES.has(s)) return named.get(fullName(s, ns)) ?? s;

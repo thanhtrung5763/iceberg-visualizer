@@ -10,7 +10,7 @@ import { compareKeys, parseFilter, type Cell, type QueryColumn } from './query';
 import type { ByteSource } from './source';
 import { schemaToSql, type SqlDialect } from './sql';
 import { StatsAccumulator, statsToCsv, statsToMarkdown } from './stats';
-import { columnsOf, compileColumn, namedTypes, type Codec } from './types';
+import { columnsOf, compileColumn, flatColumnsOf, namedTypes, type Codec } from './types';
 
 export interface Sink { name: string; write(chunk: string): Promise<void>; close(): Promise<void> }
 
@@ -42,25 +42,33 @@ export class AvroSession {
   private query: ViewQuery = {};
   private job = 0;
 
-  constructor(readonly file: AvroFile, readonly env: AvroEnv, readonly ranged: boolean) {
+  /** Field path of each column when nested records are flattened (null: top-level fields only). */
+  private paths: string[][] | null;
+
+  constructor(readonly file: AvroFile, readonly env: AvroEnv, readonly ranged: boolean, opts: { flatten?: boolean } = {}) {
     const schema = file.header.schema;
     const named = namedTypes(schema);
-    this.columns = columnsOf(schema);
     this.isRecord = resolve(schema, named)?.type === 'record';
+    this.columns = opts.flatten && this.isRecord ? flatColumnsOf(schema) : columnsOf(schema);
+    this.paths = opts.flatten && this.isRecord ? this.columns.map((c) => c.path ?? [c.name]) : null;
     this.codecs = this.columns.map((c) => compileColumn(c.schema, named));
     this.queryColumns = this.columns.map((c) => ({ name: c.name, kind: c.kind, unit: unitOf(c.schema, named) }));
   }
 
-  static async open(src: ByteSource, env: AvroEnv, ranged: boolean, cacheBytes?: number): Promise<AvroSession> {
+  static async open(src: ByteSource, env: AvroEnv, ranged: boolean, cacheBytes?: number, opts: { flatten?: boolean } = {}): Promise<AvroSession> {
     const file = await AvroFile.open(src, { cacheBytes, onProgress: (d, t) => env.progress('Indexing blocks', d, t) });
-    return new AvroSession(file, env, ranged);
+    return new AvroSession(file, env, ranged, opts);
   }
 
   get total() { return this.view ? this.view.length : this.file.rowCount; }
 
   /** The value of column c in a decoded row. */
   value(row: unknown, c: number): unknown {
-    return this.isRecord ? (row as Record<string, unknown> | null)?.[this.columns[c].name] ?? null : row;
+    if (!this.isRecord) return row;
+    if (!this.paths) return (row as Record<string, unknown> | null)?.[this.columns[c].name] ?? null;
+    let v: unknown = row;
+    for (const k of this.paths[c]) { if (v === null || v === undefined || typeof v !== 'object') return null; v = (v as Record<string, unknown>)[k]; }
+    return v ?? null;
   }
 
   info(): AvroInfo {

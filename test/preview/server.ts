@@ -7,6 +7,7 @@ import { findMetadataDir, nodeSource } from '../../src/core/nodeSource';
 import { TableSession } from '../../src/core/session';
 import { createHandlers, dispatch } from '../../src/host/handlers';
 import type { HostEvent } from '../../src/shared/protocol';
+import { avroPreview } from './avroPreview';
 import { THEME } from './theme';
 
 const dir = findMetadataDir(path.resolve(process.argv[2] ?? 'test/fixtures/v2_evolution'));
@@ -23,7 +24,14 @@ const addDoc = (title: string, language: string, content: string | Uint8Array) =
   docs.set(id, { title, language, content });
   opened.push(`/doc/${id}`);
 };
+// Manifests and manifest lists open in the Avro viewer at /avro/<name> (a new tab).
+const avro = avroPreview({
+  dist,
+  resolve: (name) => (path.basename(name) === name && name.endsWith('.avro') && fs.existsSync(path.join(dir, name)) ? path.join(dir, name) : null),
+  openText: (content, language, title) => { addDoc(title, language, content); return opened.pop()!; },
+});
 const handlers = createHandlers(session, {
+  openAvro: async (name) => { opened.push(avro.url(name)); },
   openFile: async (name) => addDoc(name, name.endsWith('.json') ? 'json' : 'plaintext', await session.src.read(name)),
   openText: async (content, language, title) => addDoc(`${title}${language === 'json' && !title.endsWith('.json') ? '.json' : ''}`, language, content),
 });
@@ -60,6 +68,7 @@ function openDoc(url) {
 setInterval(async () => { for (const event of (await (await fetch('/events')).json())) window.postMessage({ type: 'event', event }, '*'); }, 1000);`;
 
 http.createServer(async (req, res) => {
+  if (await avro.handle(req, res)) return;
   if (req.url === '/' || req.url?.startsWith('/?')) {
     res.setHeader('content-type', 'text/html');
     res.end(`<!DOCTYPE html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/webview.css"><style>:root{${THEME}}</style></head>
