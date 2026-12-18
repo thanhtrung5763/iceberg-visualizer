@@ -5,7 +5,8 @@
   "icon": "media/icon.png",
   "version": "0.1.0",
   "private": true,
-  "publisher": "iceberg-visualizer-dev",
+  "publisher": "thanhtrung5763",
+  "author": "thanhtrung5763",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
@@ -38,7 +39,7 @@
     "test:web": "node scripts/build.mjs && node dist-test-vscode/runWebTests.js",
     "fixtures": "uv run --python 3.12 --with 'pyiceberg[sql-sqlite,pyarrow,pyiceberg-core,snappy,zstd]==0.12.0' python scripts/gen-fixtures.py",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js",
-    "package": "node scripts/build.mjs --production && vsce package --allow-missing-repository",
+    "package": "node scripts/build.mjs --production && vsce package --allow-missing-repository --no-rewrite-relative-links",
     "fixtures:spark": "JAVA_HOME=$(/usr/libexec/java_home -v 11) uv run --python 3.11 --with pyspark==3.5.6 python scripts/gen-spark-fixtures.py",
     "bench": "npx esbuild bench/run.ts --bundle --platform=node --format=cjs --outfile=dist-test/bench.js --log-level=warning && node dist-test/bench.js",
     "fixtures:avro": "uv run --python 3.12 --with fastavro --with cramjam --with backports.zstd python scripts/gen-avro-fixtures.py"

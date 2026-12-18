@@ -7,6 +7,8 @@ evolution, manifests, data and delete files, column statistics, and maintenance 
 The extension only reads the folder. It needs no catalog, Spark, cloud credentials or data files, so it works on a
 folder copied from S3, HDFS or a local warehouse, over Remote-SSH, and in VS Code for the Web.
 
+![Overview of a table: totals, health hints, branches and tags, recent commits and metadata history](media/screenshots/overview.png)
+
 ## Open a table
 
 - **Explorer:** right-click the table folder, its `metadata/` folder, or a `*.metadata.json`, then choose
@@ -14,6 +16,9 @@ folder copied from S3, HDFS or a local warehouse, over Remote-SSH, and in VS Cod
 - **Command palette:** run **Iceberg: Open Metadata Folder…**.
 - **From a metadata file:** open it with **Open With… → Iceberg Visualizer**, or use the graph button in the
   editor title bar. The visualizer starts at that version.
+- **Another table in the same window:** use **📂 Open table…** in the top bar, which also lists recent tables.
+
+Only the `metadata/` folder is needed; the data files are never read.
 
 Every view of the same folder shares one session and cache. When a new commit writes a metadata file, the view
 switches to it, or offers to if you are looking at an older version.
@@ -33,6 +38,18 @@ switches to it, or offers to if you are looking at an older version.
 | **Diff** | Two snapshots: files, records, bytes and delete files added and removed, the commits between them, schema changes, per-partition deltas, and the file lists |
 
 Use Ctrl/⌘+1…9 to switch views.
+
+![Snapshots: history graph with branches and tags, the snapshot table and the selected snapshot's summary](media/screenshots/snapshots.png)
+
+![Tree: metadata versions, snapshots, manifest lists and manifests, with a manifest's entries shown as a table in the details panel](media/screenshots/tree.png)
+
+![Graph: snapshots, manifest lists, manifests and files as linked cards](media/screenshots/graph.png)
+
+![Files: every data and delete file of a snapshot, with a file's partition values and column statistics](media/screenshots/files.png)
+
+![Charts: records, size, files, average file size and manifests over the snapshots](media/screenshots/charts.png)
+
+![Schema: the field tree diffed against the previous schema by field id](media/screenshots/schema.png)
 
 ### Health hints
 
@@ -69,6 +86,8 @@ contents of Puffin blobs (sketches, deletion-vector bitmaps).
 Any `*.avro` file (Avro object container) opens as a table: Iceberg manifests, Kafka or Spark output, anything.
 From the Iceberg window, manifests and manifest lists have an **Open in Avro Viewer** action.
 
+![Avro Viewer: a filtered table of 20,000 trips with column statistics for fare](media/screenshots/avro-viewer.png)
+
 - **Any size.** On desktop, a local file is read in byte ranges. Opening reads the header and indexes the blocks
   without decoding them, and only the blocks on screen are decoded and cached. Elsewhere (VS Code for the Web,
   remote or virtual file systems), the file is read whole, up to `icebergVisualizer.avro.maxInMemoryMegabytes`.
@@ -94,6 +113,7 @@ From the Iceberg window, manifests and manifest lists have an **Open in Avro Vie
   disk on desktop and always go to a new file.
 - **Schema:** the field table, the schema JSON, and `CREATE TABLE` for PostgreSQL, DuckDB, BigQuery, Spark SQL and
   Snowflake. **Metadata** shows the codec, blocks, sync marker and header metadata.
+  ![Avro Viewer schema tab: fields, CREATE TABLE for five SQL dialects, and the schema JSON](media/screenshots/avro-schema.png)
 - **Compare…** another Avro file: schema changes (added, removed, retyped) and rows added, removed or changed, matched
   by a key column or by row position. The result opens as a Markdown report.
 - Long jobs (search, filter, sort, stats, export, compare) show progress and can be cancelled (Esc).
