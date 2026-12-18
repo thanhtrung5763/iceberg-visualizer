@@ -2,6 +2,7 @@
   "name": "iceberg-visualizer",
   "displayName": "Iceberg Visualizer",
   "description": "Explore Apache Iceberg tables from their metadata folder (snapshots, schema and partition evolution, manifests, files, stats), and view any Avro file as a searchable, sortable table.",
+  "icon": "media/icon.png",
   "version": "0.1.0",
   "private": true,
   "publisher": "iceberg-visualizer-dev",
