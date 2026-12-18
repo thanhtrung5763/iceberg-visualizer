@@ -92,5 +92,19 @@ export async function run(): Promise<void> {
     ok(`decoded ${doc.uri.path.split('/').pop()}: ${json.records.length} records`);
   }
 
+  // 7. Avro viewer on the web: the file is read whole (no node:fs) and every feature still works.
+  await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(ws, 'avro/trips.avro'), 'icebergVisualizer.avro');
+  let avro: { handlers?: import('../../src/avro/handlers').AvroHandlers } | undefined;
+  for (let i = 0; i < 60 && !avro?.handlers; i++) { await new Promise((r) => setTimeout(r, 100)); avro = [...api.avroDocs()].find((d) => d.uri.path.endsWith('trips.avro')); }
+  check(avro?.handlers, 'avro viewer opened on the web');
+  const ai = await avro.handlers.init();
+  equal(ai.rowCount, 20000, 'avro rows');
+  equal(ai.ranged, false, 'read whole on the web');
+  const v = await avro.handlers.setView({ filter: 'fare > 50', sort: { column: 0, dir: 'desc' } });
+  check(v.total > 0, 'avro filter matches');
+  const page = await avro.handlers.page({ offset: 0, limit: 5 });
+  check(page.length === Math.min(5, v.total), 'avro page');
+  ok(`avro viewer on the web: ${ai.rowCount} rows, filter → ${v.total}`);
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 }

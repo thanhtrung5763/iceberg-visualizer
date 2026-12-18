@@ -93,6 +93,22 @@ export async function run(): Promise<void> {
   assert.equal(await view.handlers.openRaw({ path: mf.path }), true);
   ok('manifest list and manifest open decoded as JSON');
 
+  // 7. Avro viewer: *.avro opens in the custom editor by default, read in byte ranges on desktop.
+  await vscode.commands.executeCommand('vscode.open', vscode.Uri.file(path.join(fixtures, 'avro', 'trips.avro')));
+  let avro: { handlers?: import('../../src/avro/handlers').AvroHandlers } | undefined;
+  for (let i = 0; i < 40 && !avro?.handlers; i++) { await sleep(100); avro = [...api.avroDocs()].find((d) => d.uri.path.endsWith('trips.avro')); }
+  assert.ok(avro?.handlers, 'avro viewer opened');
+  const tabNow = vscode.window.tabGroups.activeTabGroup.activeTab;
+  assert.equal((tabNow?.input as vscode.TabInputCustom).viewType, 'icebergVisualizer.avro');
+  const ai = await avro.handlers.init();
+  assert.equal(ai.rowCount, 20000);
+  assert.equal(ai.ranged, true);
+  const av = await avro.handlers.setView({ filter: 'payment = card and passengers > 2' });
+  assert.ok(av.total > 0 && av.total < 20000);
+  const st = await avro.handlers.stats({ column: ai.columns.findIndex((c) => c.name === 'payment') });
+  assert.equal(st.distinct, 1);
+  ok(`avro viewer: ${ai.rowCount} rows in ${ai.blocks} blocks, filter → ${av.total} rows`);
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }

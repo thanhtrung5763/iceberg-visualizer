@@ -2,6 +2,8 @@
 !dist/extension.js
 !dist/webview.js
 !dist/webview.css
+!dist/avro.js
+!dist/avro.css
 !dist/web/extension.js
 !media/**
 !package.json

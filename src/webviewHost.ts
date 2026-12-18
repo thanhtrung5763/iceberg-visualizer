@@ -109,10 +109,11 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
   return view;
 }
 
-function html(webview: vscode.Webview, dist: vscode.Uri): string {
+/** Webview page loading dist/<name>.js and dist/<name>.css under a strict CSP. */
+export function html(webview: vscode.Webview, dist: vscode.Uri, name = 'webview'): string {
   const nonce = Array.from({ length: 32 }, () => Math.random().toString(36)[2]).join('');
-  const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.js'));
-  const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, 'webview.css'));
+  const script = webview.asWebviewUri(vscode.Uri.joinPath(dist, `${name}.js`));
+  const style = webview.asWebviewUri(vscode.Uri.joinPath(dist, `${name}.css`));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource} data:; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}';">

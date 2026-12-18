@@ -9,6 +9,8 @@ export interface Column<T> {
   num?: boolean;
   sortable?: boolean;
   title?: string;
+  /** Small second line in the header (e.g. the column's type). */
+  sub?: string;
   /** Extra class on the cells of this column. */
   cls?: string;
   render(row: T): string | Node;
@@ -33,11 +35,17 @@ export interface TableHooks<T> {
   onResize?(key: string, width: number): void;
   /** Buttons shown at the right edge of a row on hover and on the selected row. */
   actions?(row: T): RowAction[];
+  /** Right-click (or keyboard menu) on a column header. */
+  onHeaderContext?(key: string, x: number, y: number): void;
+  /** A cell was pressed (column key of the cell under the pointer). */
+  onCell?(row: T, index: number, key: string, e: MouseEvent): void;
   /** Keys the table does not handle itself; return true when handled. */
   onKey?(e: KeyboardEvent, row: T | undefined, index: number): boolean | void;
 }
 
 const ROW_H = 26, HEAD_H = 30, OVERSCAN = 8, BLOCK = 200;
+/** Browsers cap element heights (~33M px in Chrome); taller tables map their scroll range onto this. */
+const MAX_BODY_H = 8_000_000;
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -80,7 +88,14 @@ export class VirtualTable<T> {
       const i = this.hitRow(e);
       if (i < 0) return;
       this.setSelected(i);
-      if (e.detail === 2) { const r = this.row(i); if (r) this.hooks.onActivate?.(r, i); }
+      const cell = (e.target as HTMLElement).closest('.vcell');
+      const rowEl = cell?.parentElement;
+      const r = this.row(i);
+      if (cell && rowEl && r && this.hooks.onCell) {
+        const c = this.columns[Array.prototype.indexOf.call(rowEl.children, cell)];
+        if (c) this.hooks.onCell(r, i, c.key, e);
+      }
+      if (e.detail === 2 && r) this.hooks.onActivate?.(r, i);
     });
     this.body.addEventListener('contextmenu', (e) => {
       const i = this.hitRow(e);
@@ -184,7 +199,9 @@ export class VirtualTable<T> {
       h.setAttribute('role', 'columnheader');
       if (c.sortable) h.setAttribute('aria-sort', sorted ? (this.sort!.dir === 'asc' ? 'ascending' : 'descending') : 'none');
       h.style.width = `${c.width}px`;
-      h.append(el('span', 'head-name', c.label));
+      if (c.sub) h.append(h2('span', 'head-stack', el('span', 'head-name', c.label), el('span', 'head-sub', c.sub)));
+      else h.append(el('span', 'head-name', c.label));
+      if (this.hooks.onHeaderContext) h.addEventListener('contextmenu', (e) => { e.preventDefault(); this.hooks.onHeaderContext!(c.key, e.clientX, e.clientY); });
       if (c.sortable) h.append(el('span', 'head-sort', sorted ? (this.sort!.dir === 'asc' ? '▲' : '▼') : '▲'));
       h.title = c.title ?? (c.sortable ? `${c.label}: click to sort` : c.label);
       if (c.sortable) h.addEventListener('click', (e) => { if (!(e.target as HTMLElement).classList.contains('resize')) this.hooks.onSort?.(c.key); });
@@ -231,18 +248,33 @@ export class VirtualTable<T> {
 
   schedule() { if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.render(); }); }
 
+  /** Visible height, body height and how many virtual pixels one scrolled pixel covers. */
+  private metrics() {
+    const vh = Math.max(0, this.scroller.clientHeight - HEAD_H);
+    const fullH = this.total * ROW_H;
+    const bodyH = Math.min(fullH, MAX_BODY_H);
+    const ratio = bodyH < fullH && bodyH > vh ? (fullH - vh) / (bodyH - vh) : 1;
+    return { vh, bodyH, ratio };
+  }
+
+  /** Body-coordinate y of row i at the current scroll position. */
+  private rowY(i: number, ratio: number) {
+    const s = this.scroller.scrollTop;
+    return s - (s * ratio - i * ROW_H);
+  }
+
   private render() {
     const src = this.source;
     if (!src || this.root.classList.contains('is-placeholder')) return;
-    const vh = Math.max(0, this.scroller.clientHeight - HEAD_H);
-    this.body.style.height = `${src.total * ROW_H}px`;
-    const top = this.scroller.scrollTop;
+    const { vh, bodyH, ratio } = this.metrics();
+    this.body.style.height = `${bodyH}px`;
+    const top = this.scroller.scrollTop * ratio;
     const first = Math.max(0, Math.floor(top / ROW_H) - OVERSCAN);
     const last = Math.min(src.total, Math.ceil((top + vh) / ROW_H) + OVERSCAN);
     const frag = document.createDocumentFragment();
     for (let i = first; i < last; i++) {
       const r = el('div', `vrow${i % 2 ? ' odd' : ''}${i === this.selected ? ' selected' : ''}`);
-      r.style.transform = `translateY(${i * ROW_H}px)`;
+      r.style.transform = `translateY(${this.rowY(i, ratio)}px)`;
       r.dataset.row = String(i);
       r.setAttribute('role', 'row');
       r.setAttribute('aria-rowindex', String(i + 2));
@@ -305,9 +337,10 @@ export class VirtualTable<T> {
     i = Math.max(0, Math.min(this.total - 1, i));
     this.selected = i;
     if (scroll) {
-      const vh = this.scroller.clientHeight - HEAD_H, y = i * ROW_H, top = this.scroller.scrollTop;
-      if (y < top) this.scroller.scrollTop = y;
-      else if (y + ROW_H > top + vh) this.scroller.scrollTop = y + ROW_H - vh;
+      const { vh, ratio } = this.metrics();
+      const y = i * ROW_H, top = this.scroller.scrollTop * ratio;
+      if (y < top) this.scroller.scrollTop = y / ratio;
+      else if (y + ROW_H > top + vh) this.scroller.scrollTop = (y + ROW_H - vh) / ratio;
     }
     this.schedule();
     const r = this.row(i);
@@ -331,3 +364,4 @@ export class VirtualTable<T> {
 }
 
 function h(tag: 'div', cls: string, ...kids: Node[]) { const e = el(tag, cls); e.append(...kids); return e; }
+function h2(tag: 'span', cls: string, ...kids: Node[]) { const e = el(tag, cls); e.append(...kids); return e; }

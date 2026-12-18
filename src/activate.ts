@@ -1,16 +1,18 @@
 // Shared activation for the desktop and web entry points.
 import * as vscode from 'vscode';
+import { AvroEditorProvider, avroDocs } from './avroEditor';
 import { registerDecodedDocs } from './decodedDocs';
 import { MetadataEditorProvider } from './editorProvider';
 import { activeView, attach, views, type AttachedView } from './webviewHost';
 import { baseName, resolveMetadataFolder } from './vscodeSource';
 
 /** Returned API: lets integration tests reach open views. */
-export interface Api { views(): AttachedView[]; active(): AttachedView | undefined; open(uri: vscode.Uri): Promise<AttachedView | undefined> }
+export interface Api { views(): AttachedView[]; active(): AttachedView | undefined; open(uri: vscode.Uri): Promise<AttachedView | undefined>; avroDocs(): typeof avroDocs }
 
 export function activate(context: vscode.ExtensionContext): Api {
   MetadataEditorProvider.register(context);
   registerDecodedDocs(context);
+  AvroEditorProvider.register(context);
 
   const open = async (uri: vscode.Uri | undefined): Promise<AttachedView | undefined> => {
     if (!uri) return;
@@ -43,5 +45,5 @@ export function activate(context: vscode.ExtensionContext): Api {
       if (u) return vscode.commands.executeCommand('vscode.openWith', u, MetadataEditorProvider.viewType);
     }),
   );
-  return { views: () => [...views], active: () => activeView, open };
+  return { views: () => [...views], active: () => activeView, open, avroDocs: () => avroDocs };
 }

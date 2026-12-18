@@ -1,0 +1,59 @@
+/* Avro viewer (on top of the shared base stylesheet). */
+.avro-logo { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border-radius: 4px; color: var(--vscode-button-foreground); background: var(--vscode-charts-purple, #b180d7); }
+.avro-app .topbar .badge { margin-left: 0; }
+
+.avro-data { display: flex; flex-direction: column; height: 100%; padding-bottom: 10px; }
+.avro-toolbar { flex-wrap: nowrap; margin-bottom: 6px; }
+.avro-toolbar .tsearch .filter { width: 220px; }
+.avro-search-col { max-width: 140px; }
+.avro-filter-wrap { position: relative; display: inline-flex; flex: 1; min-width: 160px; max-width: 520px; }
+.avro-filter-icon { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--muted); font-style: italic; pointer-events: none; }
+.avro-filter { width: 100%; padding-left: 22px; font-family: var(--mono); font-size: 12px; }
+.avro-filter.invalid { outline: 1px solid var(--vscode-inputValidation-errorBorder, var(--error)); }
+.avro-filter-err { margin: -2px 0 6px; padding: 4px 8px; font-size: 12px; color: var(--vscode-errorForeground, var(--error)); background: var(--vscode-inputValidation-errorBackground, transparent); border-radius: 3px; }
+.avro-filter-err[hidden] { display: none; }
+.avro-jump { width: 80px; }
+.avro-statusbar { min-height: 22px; margin-bottom: 6px; }
+.avro-status { font-variant-numeric: tabular-nums; }
+.avro-main { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.avro-main .vtable { flex: 1; }
+
+.head-stack { display: flex; flex-direction: column; min-width: 0; line-height: 13px; }
+.head-stack .head-name { color: var(--vscode-foreground); }
+.head-sub { font-weight: 400; font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); }
+.vcell.head.num .head-stack { align-items: flex-end; }
+.avro-data .vcell { font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12px); }
+.avro-data .vcell.head { font-family: var(--vscode-font-family); }
+.avro-rownum { color: var(--muted); }
+.avro-null { color: var(--muted); font-style: italic; opacity: .7; }
+.vcell.k-nested { color: var(--vscode-debugTokenExpression-name, var(--vscode-foreground)); }
+.vcell.k-boolean, .vcell.k-enum { color: var(--vscode-debugTokenExpression-boolean, var(--vscode-charts-blue, #3794ff)); }
+.vcell.k-string, .vcell.k-uuid { color: var(--vscode-debugTokenExpression-string, inherit); }
+.vcell.k-number, .vcell.k-bigint, .vcell.k-decimal { color: var(--vscode-debugTokenExpression-number, inherit); }
+.vrow.selected .vcell { color: var(--vscode-list-activeSelectionForeground, inherit); }
+
+.avro-side { overflow: auto; }
+.avro-side[hidden] { display: none; }
+.avro-side-head { display: flex; align-items: center; gap: 8px; margin: 2px 0 10px; }
+.avro-side-head h3 { margin: 0; font-size: 13px; }
+.avro-side-head .badge { margin-left: 0; }
+.avro-value { margin: 0; padding: 8px; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: var(--vscode-editor-font-size, 12px); background: var(--vscode-textCodeBlock-background, var(--faint)); border-radius: 4px; user-select: text; }
+.avro-value.json { white-space: pre; word-break: normal; }
+
+.avro-bars { display: flex; flex-direction: column; gap: 3px; }
+.avro-bar { position: relative; display: flex; align-items: center; gap: 8px; padding: 3px 6px; background: transparent; border: none; text-align: left; border-radius: 3px; overflow: hidden; color: var(--vscode-foreground); }
+.avro-bar:hover { background: var(--faint); }
+.avro-bar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--vscode-charts-blue, #3794ff) 22%, transparent); border-radius: 3px; }
+.avro-bar-label { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; }
+.avro-bar-count { position: relative; color: var(--muted); font-size: 11px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.avro-hist { display: flex; align-items: flex-end; gap: 2px; height: 90px; padding: 4px 0; border-bottom: 1px solid var(--border); }
+.avro-hist-bar { flex: 1; background: color-mix(in srgb, var(--vscode-charts-purple, #b180d7) 55%, transparent); border-radius: 2px 2px 0 0; min-width: 2px; }
+.avro-hist-bar:hover { background: var(--vscode-charts-purple, #b180d7); }
+.avro-hist-axis { display: flex; justify-content: space-between; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+.avro-schema, .avro-meta { overflow: auto; height: 100%; }
+.avro-fields td { white-space: normal; vertical-align: top; }
+.avro-type { color: var(--vscode-symbolIcon-typeParameterForeground, var(--vscode-charts-purple, #b180d7)); }
+.avro-schema-json, .avro-sql { margin: 0; padding: 10px; max-height: 60vh; overflow: auto; font-size: 12px; background: var(--vscode-textCodeBlock-background, var(--faint)); border-radius: 4px; user-select: text; }
+.avro-table-name { width: 180px; font-family: var(--mono); }
+.avro-schema .columns { align-items: start; }
