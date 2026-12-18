@@ -56,6 +56,19 @@ export class AvroEditorProvider implements vscode.CustomReadonlyEditorProvider<A
       stats: (stats) => doc.emit({ name: 'stats', stats }),
       openText: (content, language, title) => showDecoded(content, language, title),
       pickExport: (name, format) => pickExport(doc.uri, name, format),
+      pickOtherFile: async () => {
+        const picked = await vscode.window.showOpenDialog({ defaultUri: vscode.Uri.joinPath(doc.uri, '..'), canSelectMany: false, filters: { Avro: ['avro'] }, title: `Compare ${fileName} with…`, openLabel: 'Compare' });
+        if (!picked?.[0]) return null;
+        const o = await openSource(picked[0]);
+        return { ...o, name: baseName(picked[0]) };
+      },
+      pickKey: async (common, suggested) => {
+        const items = [{ label: 'Row position', description: 'Compare row 1 with row 1, row 2 with row 2, …', key: null as string | null },
+          ...common.map((c) => ({ label: c, description: c === suggested ? 'looks like a key' : '', key: c as string | null }))];
+        if (suggested) items.unshift(items.splice(items.findIndex((i) => i.key === suggested), 1)[0]);
+        const pick = await vscode.window.showQuickPick(items, { title: 'Match rows by', placeHolder: 'A column whose values identify a row in both files' });
+        return pick ? pick.key : undefined;
+      },
     }, ranged));
     const handlers = doc.session.then((s) => (doc.handlers = createAvroHandlers(s)));
 

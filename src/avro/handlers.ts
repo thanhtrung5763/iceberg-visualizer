@@ -13,9 +13,10 @@ export function createAvroHandlers(s: AvroSession): AvroHandlers {
     rowsJson: ({ rows }) => s.rowsJson(rows),
     setView: (q) => s.setView(q),
     stats: ({ column }) => s.stats(column),
-    profile: () => s.profile(),
+    profile: ({ format }) => s.profile(format),
     export: ({ format, scope, columns, offset, limit }) => s.export(format, scope, columns, offset, limit),
     sql: ({ dialect, table }) => s.sql(dialect, table),
+    compare: async () => { const r = await s.compare(); return r && { added: r.added, removed: r.removed, changed: r.changed, unchanged: r.unchanged, schema: r.schema.length }; },
     openText: ({ content, language, title }) => s.env.openText(content, language, title),
     cancel: () => s.cancel(),
   };

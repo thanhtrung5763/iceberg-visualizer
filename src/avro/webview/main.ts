@@ -227,10 +227,20 @@ class App {
     const detailsBtn = toolButton('Details', 'Show or hide the details panel', () => { this.side.hidden = !this.side.hidden; this.save({ side: !this.side.hidden }); this.table.layout(); }, 'small');
     const columnsBtn = toolButton('Columns ▾', 'Show, hide and reorder columns', () => this.columnsMenu(columnsBtn), 'small');
     const exportBtn = toolButton('Export ▾', 'Export rows to CSV, JSON or JSON Lines', () => this.exportMenu(exportBtn), 'small');
-    const profileBtn = toolButton('Profile', 'Statistics of every column, as a report', () => void this.job(() => call('profile')), 'small');
+    const profileBtn = toolButton('Profile ▾', 'Statistics of every column (of the matching rows), as a report', () => {
+      const r = profileBtn.getBoundingClientRect();
+      contextMenu(r.left, r.bottom + 2, [
+        { label: 'Profile all columns — Markdown report', action: () => void this.job(() => call('profile', { format: 'markdown' })) },
+        { label: 'Profile all columns — CSV', action: () => void this.job(() => call('profile', { format: 'csv' })) },
+      ]);
+    }, 'small');
+    const compareBtn = toolButton('Compare…', 'Compare with another Avro file: schema changes and rows added, removed or changed', () => void this.job(async () => {
+      const r = await call('compare');
+      if (r) this.toast(`${fmt(r.added)} added · ${fmt(r.removed)} removed · ${fmt(r.changed)} changed · ${fmt(r.unchanged)} unchanged${r.schema ? ` · ${r.schema} column change${r.schema === 1 ? '' : 's'}` : ''}`);
+    }), 'small');
     this.showSelection();
     view.append(
-      h('div', 'toolbar-row avro-toolbar', this.search.wrap, this.searchCol, h('div', 'avro-filter-wrap', el('span', 'avro-filter-icon', 'ƒ'), this.filter), clear, el('span', 'spacer'), jump, columnsBtn, exportBtn, profileBtn, detailsBtn),
+      h('div', 'toolbar-row avro-toolbar', this.search.wrap, this.searchCol, h('div', 'avro-filter-wrap', el('span', 'avro-filter-icon', 'ƒ'), this.filter), clear, el('span', 'spacer'), jump, columnsBtn, exportBtn, profileBtn, compareBtn, detailsBtn),
       this.filterErr,
       h('div', 'toolbar-row avro-statusbar', this.status, this.cancelBtn),
       resizableSplit(h('div', 'avro-main', this.table.root), this.side, this.saved.sideWidth ?? 380, (w) => { this.save({ sideWidth: w }); this.table.layout(); }),

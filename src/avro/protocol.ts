@@ -35,9 +35,11 @@ export interface AvroMethods {
   rowsJson: [{ rows: number[] }, unknown[]];
   setView: [ViewQuery, ViewResult];
   stats: [{ column: number }, ColumnStats];
-  profile: [void, ColumnStats[]];
+  profile: [{ format: 'markdown' | 'csv' }, ColumnStats[]];
   export: [{ format: ExportFormat; scope: 'view' | 'all' | 'page'; columns: number[]; offset?: number; limit?: number }, { rows: number; file: string } | null];
   sql: [{ dialect: SqlDialect; table: string }, string];
+  /** Compares with another Avro file (picked in the host); the report opens in an editor. */
+  compare: [void, { added: number; removed: number; changed: number; unchanged: number; schema: number } | null];
   /** Shows text (SQL, a report, JSON) in an editor tab. */
   openText: [{ content: string; language: string; title: string }, void];
   cancel: [void, void];

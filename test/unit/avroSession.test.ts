@@ -143,3 +143,39 @@ describe('AvroSession', () => {
     await assert.rejects(p, /cancelled/);
   });
 });
+
+describe('compare', () => {
+  // trips_v2 = trips[10..2000) with every 100th fare +1.00, 25 new trips, notes dropped, passengers int→long, tip added.
+  const pair = async (key: string | null) => {
+    const { e, out } = env('trips.avro');
+    e.pickOtherFile = async () => ({ src: await nodeByteSource(fx('trips_v2.avro')), name: 'trips_v2.avro', ranged: true });
+    e.pickKey = async (common, suggested) => { assert.equal(suggested, 'trip_id'); assert.ok(!common.includes('notes')); return key; };
+    const s = await AvroSession.open(await nodeByteSource(fx('trips.avro')), e, true);
+    return { r: (await s.compare())!, out };
+  };
+
+  it('matches rows by key column', async () => {
+    const { r, out } = await pair('trip_id');
+    assert.equal(r.rowsA, 20000);
+    assert.equal(r.rowsB, 2015);
+    assert.equal(r.added, 25);
+    assert.equal(r.removed, 20000 - 1990);
+    assert.equal(r.changed, 19); // n % 100 == 0 for n in [10, 2000): 100, 200, …, 1900
+    assert.equal(r.unchanged, 1990 - 19);
+    assert.deepEqual(Object.keys(r.byColumn), ['fare']);
+    assert.equal(r.changedRows[0].key, '5000100');
+    assert.deepEqual(r.changedRows[0].columns.map((c) => c.column), ['fare']);
+    assert.equal(Number(r.changedRows[0].columns[0].to) - Number(r.changedRows[0].columns[0].from), 1);
+    const kinds = Object.fromEntries(r.schema.map((c) => [c.column, c.kind]));
+    assert.deepEqual(kinds, { passengers: 'retyped', tip: 'added', notes: 'removed' });
+    assert.match(out.opened[0].content, /# Compare trips\.avro → trips_v2\.avro/);
+  });
+
+  it('matches rows by position', async () => {
+    const { r } = await pair(null);
+    assert.equal(r.matchedBy, null);
+    assert.equal(r.removed, 20000 - 2015);
+    assert.equal(r.added, 0);
+    assert.ok(r.changed > 1900, 'shifted by 10 rows, so almost every row differs');
+  });
+});

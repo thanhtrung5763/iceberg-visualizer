@@ -2,13 +2,14 @@
 // long-running jobs over every row (views, stats, exports). Free of `vscode` imports so the browser
 // preview and unit tests drive the same code.
 import type { AvroSchema } from '../core/avro';
+import { compareSessions, compareToMarkdown, type CompareResult } from './compare';
 import { AvroFile } from './file';
 import type { ColumnInfo, ColumnStats, SortKey } from './model';
 import type { AvroInfo, ExportFormat, PageRow, ViewQuery, ViewResult } from './protocol';
 import { compareKeys, parseFilter, type Cell, type QueryColumn } from './query';
 import type { ByteSource } from './source';
 import { schemaToSql, type SqlDialect } from './sql';
-import { StatsAccumulator, statsToMarkdown } from './stats';
+import { StatsAccumulator, statsToCsv, statsToMarkdown } from './stats';
 import { columnsOf, compileColumn, namedTypes, type Codec } from './types';
 
 export interface Sink { name: string; write(chunk: string): Promise<void>; close(): Promise<void> }
@@ -20,6 +21,10 @@ export interface AvroEnv {
   openText(content: string, language: string, title: string): Promise<void>;
   progress(task: string, done: number, total: number): void;
   stats(stats: ColumnStats): void;
+  /** Picks the second file for a comparison; null when cancelled. */
+  pickOtherFile?(): Promise<{ src: ByteSource; name: string; ranged: boolean } | null>;
+  /** Picks the key column for a comparison: a column name, null for row position, undefined when cancelled. */
+  pickKey?(common: string[], suggested: string | null): Promise<string | null | undefined>;
 }
 
 export class CancelledError extends Error { constructor() { super('cancelled'); } }
@@ -207,8 +212,8 @@ export class AvroSession {
     return s;
   }
 
-  /** Stats of every column in one pass, opened as a Markdown report. */
-  async profile(): Promise<ColumnStats[]> {
+  /** Stats of every column in one pass, opened as a Markdown (or CSV) report. */
+  async profile(format: 'markdown' | 'csv' = 'markdown'): Promise<ColumnStats[]> {
     const cancelled = this.startJob();
     const accs = this.columns.map((c) => new StatsAccumulator(c.name, c.kind));
     await this.eachRow(cancelled, 'Profiling columns', (r) => {
@@ -219,7 +224,8 @@ export class AvroSession {
       }
     });
     const stats = accs.map((a) => a.snapshot(true));
-    await this.env.openText(statsToMarkdown(stats, `Profile of ${this.env.fileName}${this.viewNote()}`), 'markdown', `${this.env.fileName}.profile.md`);
+    if (format === 'csv') await this.env.openText(statsToCsv(stats), 'csv', `${this.env.fileName}.profile.csv`);
+    else await this.env.openText(statsToMarkdown(stats, `Profile of ${this.env.fileName}${this.viewNote()}`), 'markdown', `${this.env.fileName}.profile.md`);
     return stats;
   }
 
@@ -303,6 +309,26 @@ export class AvroSession {
       await sink.close();
     }
     return { rows: n, file: sink.name };
+  }
+
+  /** Compares this file with another one the user picks; the report opens as Markdown. */
+  async compare(): Promise<CompareResult | null> {
+    const other = await this.env.pickOtherFile?.();
+    if (!other) return null;
+    const cancelled = this.startJob();
+    try {
+      const b = await AvroSession.open(other.src, { ...this.env, fileName: other.name }, other.ranged);
+      const common = b.columns.map((c) => c.name).filter((n) => this.columns.some((c) => c.name === n));
+      const suggested = common.find((n) => /(^|_)(id|key|uuid)$/i.test(n)) ?? null;
+      const key = await this.env.pickKey?.(common, suggested);
+      if (key === undefined) return null;
+      const res = await compareSessions(this, b, key, { isCancelled: cancelled, progress: (d, t) => this.env.progress('Comparing', d, t) });
+      if (cancelled()) throw new CancelledError();
+      await this.env.openText(compareToMarkdown(res), 'markdown', `compare-${this.env.fileName}-${other.name}.md`);
+      return res;
+    } finally {
+      other.src.close?.();
+    }
   }
 
   sql(dialect: SqlDialect, table: string) { return schemaToSql(this.file.header.schema, table, dialect); }

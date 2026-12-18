@@ -11,6 +11,7 @@ written as their raw long / fixed bytes (fastavro passes raw values through unch
 """
 import datetime as dt
 import decimal
+import json
 import random
 import struct
 import uuid
@@ -277,3 +278,27 @@ for n in range(20000):
         if rng.random() < 0.03 else None,
     })
 write("trips.avro", TRIPS, trips, codec="deflate", sync_interval=32000)
+
+# ---------------------------------------------------------------- trips_v2.avro (for compare)
+# A later version of trips.avro: first 2,000 trips, with rows 0-9 removed, every 100th fare changed,
+# 25 new trips appended, `notes` dropped, `passengers` widened to long, a `tip` column added.
+TRIPS_V2 = json.loads(json.dumps(TRIPS))
+TRIPS_V2["fields"] = [f for f in TRIPS_V2["fields"] if f["name"] != "notes"]
+for f in TRIPS_V2["fields"]:
+    if f["name"] == "passengers":
+        f["type"] = "long"
+TRIPS_V2["fields"].append({"name": "tip", "type": ["null", dec_bytes(10, 2)], "default": None})
+v2 = []
+for n, t in enumerate(trips[:2000]):
+    if n < 10:
+        continue
+    r = {k: v for k, v in t.items() if k != "notes"}
+    if n % 100 == 0:
+        r["fare"] = (r["fare"] + D("1.00")).quantize(D("0.01"))
+    r["tip"] = None if n % 3 else D("2.00")
+    v2.append(r)
+for k in range(25):
+    r = dict(v2[k])
+    r["trip_id"] = 6_000_000 + k
+    v2.append(r)
+write("trips_v2.avro", TRIPS_V2, v2, codec="snappy", sync_interval=32000)
