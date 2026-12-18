@@ -78,6 +78,21 @@ export async function run(): Promise<void> {
   assert.equal(await view.handlers.openRaw({ path: 's3://nowhere/x/metadata/missing.avro' }), false);
   ok('openRaw resolves metadata paths');
 
+  // 6. Decoded Avro: manifest list and manifest open as JSON documents
+  const cur = meta.snapshots.find((x) => x.id === meta.currentSnapshotId)!;
+  assert.equal(await view.handlers.openRaw({ path: cur.manifestList! }), true);
+  await sleep(500);
+  const doc = vscode.window.activeTextEditor?.document;
+  assert.equal(doc?.languageId, 'json', 'decoded manifest list opened as JSON');
+  assert.equal(doc!.uri.scheme, 'iceberg-decoded');
+  assert.ok(doc!.uri.path.endsWith(`${cur.manifestList!.split('/').pop()}.json`), doc!.uri.path);
+  const decoded = JSON.parse(doc!.getText());
+  assert.ok(decoded.records.length > 0);
+  assert.doesNotMatch(doc!.getText(), /"type": "Buffer"/, 'bytes are hex, not Buffer JSON');
+  const [mf] = await view.handlers.manifestList({ file: init.current!, snapshotId: cur.id });
+  assert.equal(await view.handlers.openRaw({ path: mf.path }), true);
+  ok('manifest list and manifest open decoded as JSON');
+
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }

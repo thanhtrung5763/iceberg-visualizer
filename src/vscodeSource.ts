@@ -9,7 +9,11 @@ export function vscodeSource(folder: vscode.Uri): FileSource {
   return {
     label: `${parent}/${baseName(folder)}`,
     list: async () => (await vscode.workspace.fs.readDirectory(folder)).filter(([, t]) => (t & vscode.FileType.File) !== 0).map(([n]) => n),
-    read: async (name) => vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, name)),
+    read: async (name) => {
+      const b = await vscode.workspace.fs.readFile(vscode.Uri.joinPath(folder, name));
+      // On desktop this is a Node Buffer; a plain view keeps Buffer behaviour (toJSON, slice) out of the core.
+      return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
+    },
   };
 }
 

@@ -16,17 +16,30 @@ export interface HostEnv {
   openText(content: string, language: string, title: string): Promise<void>;
 }
 
-/** Decoded Avro as readable JSON: bytes as hex, longs beyond 2^53 as strings. */
+/**
+ * Makes decoded Avro JSON-safe: bytes as hex, longs beyond 2^53 as strings. This walks the value instead
+ * of using a JSON.stringify replacer, because Node Buffers (what VS Code's file reader returns on desktop)
+ * have a toJSON that runs before any replacer and would print bytes as {"type":"Buffer","data":[…]}.
+ */
+export function jsonSafe(v: unknown): unknown {
+  if (typeof v === 'bigint') return v.toString();
+  if (v instanceof Uint8Array) return `0x${Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+  if (Array.isArray(v)) return v.map(jsonSafe);
+  if (v && typeof v === 'object') {
+    const o: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) o[k] = jsonSafe(x);
+    return o;
+  }
+  return v;
+}
+
+/** Decoded Avro as readable JSON: the header (with its JSON values parsed) and every record. */
 export function avroToJson(meta: Record<string, string>, records: unknown[]): string {
   const header: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(meta)) {
     try { header[k] = /^[[{]/.test(v) ? JSON.parse(v) : v; } catch { header[k] = v; }
   }
-  return JSON.stringify({ header, records }, (_k, v) => {
-    if (typeof v === 'bigint') return v.toString();
-    if (v instanceof Uint8Array) return `0x${Array.from(v, (b) => b.toString(16).padStart(2, '0')).join('')}`;
-    return v;
-  }, 2);
+  return JSON.stringify({ header, records: jsonSafe(records) }, null, 2);
 }
 
 /** JSON can't carry bigint (Avro longs beyond 2^53): stringify them before posting. */

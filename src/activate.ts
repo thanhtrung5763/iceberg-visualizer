@@ -1,5 +1,6 @@
 // Shared activation for the desktop and web entry points.
 import * as vscode from 'vscode';
+import { registerDecodedDocs } from './decodedDocs';
 import { MetadataEditorProvider } from './editorProvider';
 import { activeView, attach, views, type AttachedView } from './webviewHost';
 import { baseName, resolveMetadataFolder } from './vscodeSource';
@@ -9,6 +10,7 @@ export interface Api { views(): AttachedView[]; active(): AttachedView | undefin
 
 export function activate(context: vscode.ExtensionContext): Api {
   MetadataEditorProvider.register(context);
+  registerDecodedDocs(context);
 
   const open = async (uri: vscode.Uri | undefined): Promise<AttachedView | undefined> => {
     if (!uri) return;

@@ -1,5 +1,6 @@
 // Connects a webview (custom editor or panel) to a TableSession: HTML, RPC and folder-change events.
 import * as vscode from 'vscode';
+import { showDecoded } from './decodedDocs';
 import { TableSession } from './core/session';
 import { createHandlers, dispatch, type Handlers } from './host/handlers';
 import type { HostEvent, ToHost, ToWebview } from './shared/protocol';
@@ -83,10 +84,7 @@ export function attach(context: vscode.ExtensionContext, panel: vscode.WebviewPa
         await vscode.commands.executeCommand('vscode.open', uri, vscode.ViewColumn.Beside);
       }
     },
-    openText: async (content, language) => {
-      const d = await vscode.workspace.openTextDocument({ content, language });
-      await vscode.window.showTextDocument(d, { viewColumn: vscode.ViewColumn.Beside, preview: true });
-    },
+    openText: (content, language, title) => showDecoded(content, language, title),
   });
   const view: AttachedView = { folder, panel, handlers, session: entry.session, send: listener, events };
   views.add(view);

@@ -194,7 +194,10 @@ class App {
       select: (id, additive) => this.select(id, additive),
       setVersion: (f) => void this.setVersion(f, true),
       go: (v, o) => this.go(v, o),
-      openRaw: (p) => void call('openRaw', { path: p }).then((ok) => { if (!ok) this.toast(`${p.split('/').pop()} is not in this folder`, true); }),
+      openRaw: (p) => void call('openRaw', { path: p }).then(
+        (ok) => { if (!ok) this.toast(`${p.split('/').pop()} is not in this folder`, true); },
+        (e: Error) => this.toast(`Could not open ${p.split('/').pop()}: ${e.message}`, true),
+      ),
       toast: (msg, err) => this.toast(msg, err),
       viewState: <T extends object>(v: string) => (this.viewStates[v] ?? {}) as T,
       saveViewState: (v, patch) => { this.viewStates[v] = { ...(this.viewStates[v] ?? {}), ...patch }; this.save({}); },
