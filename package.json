@@ -3,9 +3,17 @@
   "displayName": "Iceberg Visualizer",
   "description": "Explore Apache Iceberg tables from their metadata folder (snapshots, schema and partition evolution, manifests, files, stats), and view any Avro file as a searchable, sortable table.",
   "icon": "media/icon.png",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "publisher": "thanhtrung5763",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/thanhtrung5763/iceberg-visualizer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/thanhtrung5763/iceberg-visualizer/issues"
+  },
+  "homepage": "https://github.com/thanhtrung5763/iceberg-visualizer#readme",
   "author": "thanhtrung5763",
   "license": "MIT",
   "engines": {
@@ -39,7 +47,7 @@
     "test:web": "node scripts/build.mjs && node dist-test-vscode/runWebTests.js",
     "fixtures": "uv run --python 3.12 --with 'pyiceberg[sql-sqlite,pyarrow,pyiceberg-core,snappy,zstd]==0.12.0' python scripts/gen-fixtures.py",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js",
-    "package": "node scripts/build.mjs --production && node scripts/readme-inline.mjs && vsce package --allow-missing-repository --no-rewrite-relative-links --readme-path dist/README.md",
+    "package": "node scripts/build.mjs --production && vsce package",
     "fixtures:spark": "JAVA_HOME=$(/usr/libexec/java_home -v 11) uv run --python 3.11 --with pyspark==3.5.6 python scripts/gen-spark-fixtures.py",
     "bench": "npx esbuild bench/run.ts --bundle --platform=node --format=cjs --outfile=dist-test/bench.js --log-level=warning && node dist-test/bench.js",
     "fixtures:avro": "uv run --python 3.12 --with fastavro --with cramjam --with backports.zstd python scripts/gen-avro-fixtures.py"
