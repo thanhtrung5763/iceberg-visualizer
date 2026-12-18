@@ -5,7 +5,6 @@
 !dist/avro.js
 !dist/avro.css
 !dist/web/extension.js
-!media/**
+!media/icon.png
 !package.json
-!README.md
 !LICENSE
